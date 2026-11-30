@@ -1,0 +1,20 @@
+# Render blueprint: one web service that runs server.mjs.
+# In Render: New > Blueprint > pick this repository. Render then asks for the two
+# values marked "sync: false". They are kept in Render, never in this file.
+services:
+  - type: web
+    name: my-ats
+    runtime: node
+    plan: free # sleeps when unused and takes up to a minute to wake. "starter" stays awake, for a monthly fee.
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm build
+    startCommand: node server.mjs
+    healthCheckPath: /api/session
+    envVars:
+      - key: NODE_VERSION # the same version as .node-version
+        value: 22.23.5
+      - key: KITH_ATS_API_KEY # your Kith ATS key, from https://ats.kith.contact/key
+        sync: false
+      - key: APP_PASSWORD # the password the app asks for: 10 characters or more
+        sync: false
+      - key: PUBLIC_APPLY # "1" opens the apply route to anyone, with no password. Read PUBLIC ROUTES in server.mjs first.
+        value: "0"
