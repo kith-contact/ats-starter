@@ -1,6 +1,16 @@
-# Render blueprint: one web service that runs server.mjs.
+# Render blueprint: one web service that runs server.mjs, for hosting the app yourself.
+# (An app made with Kith's builder is hosted by Kith and does not use this file.)
+#
 # In Render: New > Blueprint > pick this repository. Render then asks for the two
 # values marked "sync: false". They are kept in Render, never in this file.
+#
+# As written, people get in with one shared password, and the app uses one Kith ATS key.
+# For Sign in with Kith instead (each person signs in as themselves, no password), add
+# these five in the service's Environment page in Render, not in this file, and leave
+# APP_PASSWORD and KITH_ATS_API_KEY empty:
+#   KITH_OAUTH_CLIENT_ID, KITH_OAUTH_CLIENT_SECRET, KITH_OAUTH_ISSUER,
+#   SESSION_SECRET (32 or more random characters), APP_URL (the address Render gives the app)
+# The README says what each one is: "Sign in with Kith on your own host".
 services:
   - type: web
     name: my-ats
@@ -16,5 +26,5 @@ services:
         sync: false
       - key: APP_PASSWORD # the password the app asks for: 10 characters or more
         sync: false
-      - key: PUBLIC_APPLY # "1" opens the apply route to anyone, with no password. Read PUBLIC ROUTES in server.mjs first.
+      - key: PUBLIC_APPLY # "1" opens the apply route to anyone, with no sign-in. Read PUBLIC ROUTES in server.mjs first. Under Sign in with Kith it also needs KITH_ATS_API_KEY.
         value: "0"

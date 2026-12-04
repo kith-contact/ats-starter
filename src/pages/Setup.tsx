@@ -1,6 +1,11 @@
-// The first-run screen: shown while the server has no KITH_ATS_API_KEY, or
-// when Kith ATS refuses the one it has. It explains how to get a key. It never
-// asks for the key itself: a key typed into a web page is a key that page holds.
+// The first-run screen of an app that someone hosts themselves with a key and
+// a password: shown while the server has no KITH_ATS_API_KEY, or when Kith ATS
+// refuses the one it has. It explains how to get a key. It never asks for the
+// key itself: a key typed into a web page is a key that page holds.
+//
+// An app that signs in with Kith never shows this. That covers every app Kith
+// hosts, where there is nothing to set, and a self-hosted one with its own
+// OAuth client (see the README).
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
@@ -40,6 +45,11 @@ export function SetupPage({ refused, onCheckAgain }: { refused: boolean; onCheck
                 <InlineCode>KITH_ATS_API_KEY=</InlineCode>, then stop the app and start it again. For Vercel, set it in the project's Environment Variables and redeploy.
               </Step>
             </StepList>
+            <Text size="sm" tone="muted" leading="snug">
+              This is for an app you host yourself. If Kith hosts this app for you, there is nothing to set and you
+              should not be seeing this screen: tell Kith. If you would rather each person signed in with their own Kith
+              account than share a key and a password, the README says how, under "Sign in with Kith on your own host".
+            </Text>
             <Text size="sm" tone="muted" leading="snug">
               Treat the key like a password. This page has no box for it on purpose, and it never belongs in an email,
               a shared document or the app's code.

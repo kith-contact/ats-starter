@@ -11,13 +11,66 @@ It is made to be extended by an AI coding assistant. Open this folder in one
 and say what you want: "add a screen that lists everyone I have placed". The
 assistant's instructions are in `AGENTS.md`.
 
+## Two ways to run it
+
+**Hosted by Kith.** If you made this app with Kith's builder, Kith hosts it
+and has already set everything it needs. There is nothing for you to set: no
+key, no password, no settings. Your team opens the app's address and presses
+**Sign in with Kith**. Each person signs in with their own Kith account, and
+only people in your Kith workspace get in. To let someone in, invite them to
+the workspace. To change the app, change the code and push: that is the
+deploy. The rest of this page is for the other way.
+
+**Hosting it yourself.** You run the app on your own computer or your own
+host, and you choose how people get in:
+
+- **A key and a password** (the simplest). The app holds one Kith ATS key and
+  asks everyone for one shared password. "Run it on your computer" and "Put it
+  on the internet" below set this up.
+- **Sign in with Kith, with your own OAuth client.** Each person signs in as
+  themselves and there is no shared password. See "Sign in with Kith on your
+  own host" below.
+
+The app picks between them by its settings: with `KITH_OAUTH_CLIENT_ID` set it
+uses Sign in with Kith, and without it the key and the password.
+
+## What kind of ATS it is
+
+`kith.config.json`, at the top of the project, says who the app is for and
+what it does. Kith's builder fills it in. If you copied the template yourself,
+it holds the defaults, and you (or your assistant) change it:
+
+```json
+{
+  "version": 1,
+  "mode": "agency",
+  "modules": ["hiring", "clients"],
+  "brand": { "name": "My ATS", "colour": null, "logoUrl": null },
+  "stages": {}
+}
+```
+
+- `mode`: `"agency"` if you fill jobs for client companies, `"in-house"` if
+  you hire for your own company. It picks the words for the stages.
+- `modules`: what the app does. Any of `"hiring"`, `"sourcing"`, `"clients"`
+  and `"gtm"`.
+- `brand`: the app's name, its accent colour as hex (`"#0f766e"`), and the
+  address of a logo.
+- `stages`: your own word for a stage, such as `{ "SHORTLISTED": "Put
+  forward" }`. Kith ATS has eleven stages and they are fixed: you can rename
+  one here, not add or remove one.
+
+A value the app does not understand is ignored and the default used, so a
+slip in this file never stops the app. It is committed with the code: never
+put a key or a password in it.
+
 ## Build a desk with Claude
 
 Open the [standalone desk guide](https://docs.kith.contact/workflows/build-your-own-ats). Choose **Use this template → Create a new repository** on GitHub and select **Private**. Open your copy in [Claude Code](https://claude.ai/code), paste the guide’s prompt and tell Claude who you hire for. Review its changes and merge them into your copy’s main branch.
 
 ## Run it on your computer
 
-You need [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io/installation).
+This sets the app up with a key and a password. You need [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io/installation).
 
 1. In this folder, run `pnpm install`.
 2. Copy `.env.example` to `.env` and fill in two lines: your Kith ATS key
@@ -29,6 +82,10 @@ You need [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io/insta
 If you start it before you have a key, the app tells you how to get one.
 
 ## Put it on the internet
+
+The steps below set the app up with a key and a password. For Sign in with
+Kith, follow the same steps, and where they ask for the key and the password
+give the settings listed under "Sign in with Kith on your own host" instead.
 
 ### Vercel
 
@@ -46,6 +103,46 @@ Vercel deploys subsequent pushes to the production branch at the same address. A
 - **Unexpected jobs.** Check which workspace issued the key before making a change. Use a key from the correct workspace and redeploy.
 
 Use `pnpm dev` while editing. To test the built pages and Vercel Functions together on your computer, run `vercel dev --local` with the two environment variables set.
+
+### Sign in with Kith on your own host
+
+For this you need an OAuth client for Kith's sign-in service: a client id and
+a client secret, made for your app's address, with the redirect address
+`https://your-app.example/api/auth/callback`. Kith's builder makes one for
+every app Kith hosts. Set these in your host's settings (or in `.env` on your
+own computer), and do not set `APP_PASSWORD`, which is ignored in this mode:
+
+| Setting | What it is |
+|---|---|
+| `KITH_OAUTH_CLIENT_ID` | The client id. Setting it is what switches the app to Sign in with Kith. |
+| `KITH_OAUTH_CLIENT_SECRET` | The client secret. Treat it like a password. |
+| `KITH_OAUTH_ISSUER` | The sign-in service's address, such as `https://clerk.example.com`. The app reads the rest from `<issuer>/.well-known/openid-configuration`. |
+| `SESSION_SECRET` | 32 or more random characters, yours alone. It encrypts each person's sign-in cookie. Changing it signs everyone out. `openssl rand -base64 48` makes one. |
+| `APP_URL` | The app's public address, such as `https://your-app.example`. People are sent back to `<APP_URL>/api/auth/callback` after signing in, so it must match the redirect address of your client exactly. On your own computer you can leave it out. |
+| `KITH_ATS_AUDIENCE` | Optional. Which API the sign-in is for. Left out, it is the address of `KITH_ATS_ENDPOINT` without the path. |
+
+The app will not start with one of the first four missing, and says which.
+
+What is different in this mode:
+
+- **No password and no key.** Each person's requests go to Kith ATS as that
+  person. Someone who signs in but is not in your workspace sees "You're
+  signed in, but you're not in this workspace. Ask an admin to invite you."
+- **A person's sign-in is kept in their own browser**, in an encrypted cookie
+  that page code cannot read, and nowhere on the server. It lasts thirty days
+  from their last visit. Sign out removes it.
+- **The public apply route is off.** It has nobody signed in, so it cannot act
+  as a person: it needs a key. With `PUBLIC_APPLY=1` alone it answers 404. It
+  opens only if you also set `KITH_ATS_API_KEY`, which puts a standing key on
+  the app that can read and change every record. Decide whether the form is
+  worth that.
+- **If your host runs several copies of the app at once** (Vercel does under
+  load), two requests can, rarely, both try to renew the same sign-in at the
+  moment it runs out. The sign-in service treats that as a stolen token and
+  ends the sign-in, and the person is asked to sign in again. Nothing is lost.
+
+`pnpm check:auth` tries the whole sign-in on your computer against a pretend
+sign-in service. It needs no account and changes nothing.
 
 ### Render
 
@@ -68,6 +165,8 @@ after a quiet spell takes up to a minute. The paid "starter" plan stays awake.
 
 ## Keeping it safe
 
+With a key and a password:
+
 - The key lets its holder read and change everything in your Kith ATS account.
   It lives in `.env` on your computer and in your host's settings, and nowhere
   else: not in the code, not in GitHub, not in the pages your browser loads.
@@ -76,3 +175,15 @@ after a quiet spell takes up to a minute. The paid "starter" plan stays awake.
   out. If a key may have leaked, delete it in Kith ATS and make a new one.
 - The app will not start without a password, unless you say so in `.env` for
   use on your own computer.
+
+With Sign in with Kith:
+
+- There is no password to share and no key to leak. Who gets in is who is in
+  your Kith workspace: remove someone there and Kith ATS stops answering
+  them.
+- The client secret and `SESSION_SECRET` live in your host's settings and
+  nowhere else: not in the code, not in GitHub, not in `kith.config.json`.
+  If either may have leaked, replace it. A new `SESSION_SECRET` signs
+  everyone out.
+- Do not add a password "as well". It adds a secret to share and takes
+  nothing away.
