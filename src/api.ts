@@ -1,6 +1,7 @@
 // Every read and write goes to Kith ATS through this app's own server
-// (POST /api/graphql), which adds the API key. The key is never in page code,
-// and no record is kept anywhere but Kith ATS.
+// (POST /api/graphql), which adds the API key or, under Sign in with Kith, the
+// signed-in person's token. Neither is ever in page code, and no record is
+// kept anywhere but Kith ATS.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export class ApiError extends Error {
@@ -24,8 +25,8 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
   const error = answer?.errors?.[0];
   if (error) {
     const code: string | undefined = error.extensions?.code;
-    // App.tsx listens for this and shows the sign-in or the set-up screen.
-    if (code === "APP_SIGNED_OUT" || code === "APP_NO_KEY" || code === "APP_KEY_REFUSED") window.dispatchEvent(new CustomEvent("app:session", { detail: code }));
+    // App.tsx listens for this and shows the sign-in, the set-up or the "not in this workspace" screen.
+    if (code === "APP_SIGNED_OUT" || code === "APP_NO_KEY" || code === "APP_KEY_REFUSED" || code === "APP_NOT_A_MEMBER") window.dispatchEvent(new CustomEvent("app:session", { detail: code }));
     throw new ApiError(plain(error.message, code), code);
   }
   if (!response.ok || !answer) throw new ApiError("The app did not answer. Try again in a moment.");
