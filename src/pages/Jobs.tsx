@@ -17,6 +17,7 @@ import { Skeleton } from "@epicbagel/saas-kit/primitives/skeleton";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { allPages, gql, useLoad, type Connection } from "../api";
 import { FormDialog } from "../FormDialog";
+import { hasModule } from "../config";
 import { KIND, STAGES } from "../stages";
 
 interface Job {
@@ -87,7 +88,10 @@ const CLIENTS = `query Clients($after: String) {
 const CREATE_JOB = `mutation CreateJob($input: CreateJobInput!) { createJob(input: $input) { job { id briefRevision } } }`;
 const EDIT_BRIEF = `mutation EditBrief($input: EditJobBriefInput!) { editJobBrief(input: $input) { job { id briefRevision } } }`;
 
-const loadClients = async () => (KIND === "agency" ? (await allPages<Company>(async after => (await gql<{ companies: Connection<Company> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
+/** A job has a client when this is an agency's app and it has the "clients" module (both in kith.config.json). */
+const HAS_CLIENTS = KIND === "agency" && hasModule("clients");
+
+const loadClients = async () => (HAS_CLIENTS ? (await allPages<Company>(async after => (await gql<{ companies: Connection<Company> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
 
 /** The pattern for a form: fields in state, one `save` that writes and throws on failure, and FormDialog round it. */
 function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (jobId: string) => void }) {
@@ -117,7 +121,7 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       <FormField label="Job title" htmlFor="job-title">
         <Input id="job-title" required autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Head of Sales" />
       </FormField>
-      {KIND === "agency" ? (
+      {HAS_CLIENTS ? (
         <FormField label="Client" htmlFor="job-client" description="Your clients and leads. Leave it empty if you do not know yet.">
           <NativeSelect id="job-client" value={companyId} onChange={event => setCompanyId(event.target.value)} options={[{ value: "", label: clients.loading ? "Loading…" : "No client yet" }, ...(clients.data ?? []).map(c => ({ value: c.id, label: c.name }))]} />
         </FormField>

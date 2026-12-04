@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { loadConfig } from "./config.mjs";
 
 // `pnpm dev` runs two things: Vite, which serves the pages as you edit them,
 // and server.mjs, which holds the key. Vite passes every /api request to it.
@@ -23,8 +24,30 @@ function apiServer(): Plugin {
   };
 }
 
+// kith.config.json for the pages: `import config from "virtual:kith-config"` (src/config.ts does it
+// for you), and the app's name as the browser tab's title. loadConfig() checks the file, so a
+// missing or broken one builds with the defaults instead of failing.
+function kithConfig(): Plugin {
+  const id = "virtual:kith-config";
+  const escaped = (text: string) => text.replace(/[&<>]/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[character] ?? character);
+  return {
+    name: "kith-config",
+    resolveId: source => (source === id ? `\0${id}` : undefined),
+    load: loaded => (loaded === `\0${id}` ? `export default ${JSON.stringify(loadConfig())};` : undefined),
+    transformIndexHtml: html => html.replace(/<title>[^<]*<\/title>/, () => `<title>${escaped(loadConfig().brand.name)}</title>`),
+    // Under `pnpm dev`, saving kith.config.json reloads the page with the new values.
+    handleHotUpdate({ file, server }) {
+      if (!file.endsWith("/kith.config.json")) return;
+      const loaded = server.moduleGraph.getModuleById(`\0${id}`);
+      if (loaded) server.moduleGraph.invalidateModule(loaded);
+      server.ws.send({ type: "full-reload" });
+      return [];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), ...(mode === "vercel" ? [] : [apiServer()])],
+  plugins: [kithConfig(), react(), tailwindcss(), ...(mode === "vercel" ? [] : [apiServer()])],
   // Vercel dev runs the functions in api/ itself.
   server: mode === "vercel" ? {} : {
     port: API_PORT + 1,

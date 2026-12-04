@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "mode": "agency",
+  "modules": ["hiring", "clients"],
+  "brand": {
+    "name": "My ATS",
+    "colour": null,
+    "logoUrl": null
+  },
+  "stages": {}
+}
