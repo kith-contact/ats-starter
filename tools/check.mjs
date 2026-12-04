@@ -3,7 +3,7 @@
 // sideways. Look at the pictures: a run that passes can still look wrong.
 //
 //   pnpm build && pnpm start          (in one terminal)
-//   node tools/check.mjs              (in another: signs in and looks. Changes nothing.)
+//   node tools/check.mjs              (in another: signs in with the password and looks. Changes nothing.)
 //   node tools/check.mjs --move       (also moves one person a stage and back)
 //   node tools/check.mjs --new-job    (also opens a job with the New job form, then archives it)
 //
@@ -13,6 +13,17 @@
 // Settings, from the environment or .env: APP_URL or PORT (where the app is),
 // APP_PASSWORD, SHOTS (the folder for the pictures: ./shots), CHROME_PORT
 // (the port Chromium is driven through: 5719), CHROME (its command: chromium).
+//
+// An app that signs in with Kith has no password to type, and this check
+// cannot sign in to Kith for you. Without help it photographs the sign-in
+// screen, says so and stops. To check the screens behind it, sign in to the
+// app in your own browser, copy the `cookie` request header of any request to
+// it (developer tools, Network), and give it for this one run:
+//
+//   SESSION_COOKIE='__Host-ats_session=…' node tools/check.mjs
+//
+// That cookie is the person's sign-in: keep it out of .env, files and chat.
+// (`pnpm check:auth` tries sign-in itself, against a pretend Kith, with no browser.)
 import { fileURLToPath } from "node:url";
 import { launch } from "./browser.mjs";
 
@@ -70,7 +81,7 @@ async function newJob({ page, shot }) {
   await page.goto(`${base}/jobs`);
   await page.click("New job", "button");
   await page.type("#job-title", sent.title);
-  // The client picker is only there for an agency (KIND in src/stages.ts), and only has clients once they have loaded.
+  // The client picker is only there for an agency with the "clients" module (kith.config.json), and only has clients once they have loaded.
   await page.waitFor(`!document.querySelector("#job-client") || document.querySelector("#job-client").options[0].text !== "Loading…"`);
   const client = await page.evaluate(`document.querySelector("#job-client")?.options[1]?.text ?? null`);
   if (client) await page.select("#job-client", await page.evaluate(`document.querySelector("#job-client").options[1].value`));
@@ -97,6 +108,8 @@ const shots = process.env.SHOTS || "shots";
 const SIZES = [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 393, height: 852, mobile: true }];
 const ORDER = ["SOURCED", "LONGLIST", "CONTACTED", "REPLIED", "SCREENED", "SHORTLISTED", "INTERVIEWING", "OFFERED"];
 const failures = [];
+const FRAME = "[data-slot=sidebar-inset]"; // on the page once someone is signed in
+const KITH_LINK = "a[href^='/api/auth/login']"; // the "Sign in with Kith" link
 
 /** Asks the API through the app's own server, from inside the signed-in page. */
 async function ask(page, query) {
@@ -124,12 +137,25 @@ for (const size of SIZES) {
   };
   try {
     await page.goto(base + "/");
-    await page.waitFor(`document.querySelector("#password, [data-slot=sidebar-inset]")`); // the sign-in, or the app's frame
+    await page.waitFor(`document.querySelector(${JSON.stringify(`#password, ${FRAME}, ${KITH_LINK}`)})`); // a sign-in, or the app's frame
     if (await page.evaluate(`Boolean(document.querySelector("#password"))`)) {
       await shot("sign-in", { full: false });
       await page.type("#password", process.env.APP_PASSWORD || "");
       await page.click("Sign in", "button[type=submit]");
-      await page.waitFor(`document.querySelector("[data-slot=sidebar-inset]")`);
+      await page.waitFor(`document.querySelector("${FRAME}")`);
+    } else if (await page.evaluate(`Boolean(document.querySelector(${JSON.stringify(KITH_LINK)}))`)) {
+      await shot("sign-in", { full: false });
+      if (!process.env.SESSION_COOKIE) {
+        failures.push("This app signs in with Kith, which this check cannot do for you. The sign-in screen was photographed and nothing else. To check the rest, see SESSION_COOKIE at the top of tools/check.mjs.");
+        continue; // to the next size: its sign-in screen is worth a picture too
+      }
+      await page.setCookies(base, process.env.SESSION_COOKIE);
+      await page.goto(base + "/");
+      await page.waitFor(`document.querySelector(${JSON.stringify(`${FRAME}, ${KITH_LINK}`)})`);
+      if (!(await page.evaluate(`Boolean(document.querySelector("${FRAME}"))`))) {
+        failures.push("The app did not accept SESSION_COOKIE: it may have run out, or be for another address. Sign in again in your browser and copy a new one.");
+        continue;
+      }
     }
     const people = await cast(page);
     for (const screen of SCREENS) {
@@ -154,6 +180,6 @@ for (const size of SIZES) {
     await page.close();
   }
 }
-if (failures.length) console.log(`\nFAILED\n  ${failures.join("\n  ")}`);
+if (failures.length) console.log(`\nFAILED\n  ${[...new Set(failures)].join("\n  ")}`);
 else console.log("\npassed: now look at the pictures");
 process.exit(failures.length ? 1 : 0);

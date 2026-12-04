@@ -91,6 +91,15 @@ export async function launch({ width = 1440, height = 900, mobile = false, port 
       await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
       await send("Input.insertText", { text });
     },
+    /** Gives the browser the cookies in `header` ("name=value; other=value") for the app at `url`, as a signed-in browser holds them. */
+    async setCookies(url, header) {
+      for (const pair of header.split(";")) {
+        const at = pair.indexOf("=");
+        if (at < 1) continue;
+        const { success } = await send("Network.setCookie", { url, name: pair.slice(0, at).trim(), value: pair.slice(at + 1).trim(), path: "/", httpOnly: true, secure: url.startsWith("https:"), sameSite: "Lax" });
+        if (!success) throw new Error(`Chromium would not take the cookie ${pair.slice(0, at).trim()}.`);
+      }
+    },
     /** Picks the option with `value` in the plain select `selector` matches. */
     select: (selector, value) => evaluate(`(() => { const s = document.querySelector(${JSON.stringify(selector)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`),
     /** Saves a PNG. `full: false` photographs just what the screen shows. */
