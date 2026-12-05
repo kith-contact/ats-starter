@@ -8,30 +8,73 @@ Their records live in **Kith ATS**, reached through its GraphQL API. This app
 is screens over that API, built from **Recruit UI** (recruiting components) and
 **@epicbagel/saas-kit** ("the kit": layout, forms, dialogs, everything else).
 
-## Ask first
+## Read first, then ask
 
-Before you build, ask the recruiter one thing: do they fill jobs for client
-companies (an agency), or hire for their own company (in-house)? Set `KIND` in
-`src/stages.ts` to match. It picks the stage words ("Sent to client" and
-"Placed", or "Shortlisted" and "Hired") and whether a job has a client. Kith
-ATS itself speaks agency: a job has a `client`, an offer is a `placement` with
-fees and a guarantee. For an in-house team, leave those out of the screens.
+Read `kith.config.json` at the top of the project before you build. It says
+who the app is for and what it does:
+
+- `mode`: `"agency"` (they fill jobs for client companies) or `"in-house"`
+  (they hire for their own company). It picks the stage words ("Sent to
+  client" and "Placed", or "Shortlisted" and "Hired"). Kith ATS itself speaks
+  agency: a job has a `client`, an offer is a `placement` with fees and a
+  guarantee. For an in-house team, leave those out of the screens.
+- `modules`: what the app does, from `"hiring"`, `"sourcing"`, `"clients"`
+  and `"gtm"`. Build screens for the modules that are listed. Before a screen
+  or a load that belongs to one, check `hasModule("clients")` (from
+  `src/config.ts`): the client picker in `Jobs.tsx` is the example.
+- `brand`: the app's `name` (the browser tab, the sign-in screen, and the
+  header until the workspace's own name has loaded), its accent `colour` as
+  hex, and a `logoUrl` for the menu's header.
+- `stages`: the recruiter's own word for a stage, by its id:
+  `{ "SHORTLISTED": "Put forward" }`. It wins over the word in
+  `src/stages.ts`. An id that is not one of the eleven is ignored.
+
+If the app was made with Kith's builder, the file is already filled in: do not
+ask what it answers. If it still holds the defaults (agency, hiring and
+clients, "My ATS"), ask the recruiter the one question, agency or in-house,
+and set `mode`. Change the file, not the code that reads it, and never put a
+secret in it: it is committed. After changing it, stop and start `pnpm start`
+(or build again); `pnpm dev` reloads the pages by itself.
+
+## Two ways to sign in
+
+The server runs in one of two modes. Its settings pick the mode, never the
+code and never a request. Find out which one this app is in before you touch
+anything near sign-in: `GET /api/session` says `"mode": "oauth"` or `"key"`.
+
+**OAuth mode: Sign in with Kith.** `KITH_OAUTH_CLIENT_ID` is set. This is
+every app Kith hosts, and Kith's builder sets all of its settings: there is
+nothing for the recruiter to set and nothing for you to ask them for. Each
+person signs in with their own Kith account, and `server.mjs` sends their
+requests to Kith ATS with their own token. There is no password and no API
+key.
+
+**Key mode: one key and one password.** No `KITH_OAUTH_CLIENT_ID`. This is for
+someone hosting the app themselves. One Kith ATS key acts for everyone, behind
+one shared password.
+
+The rules for each are under "Rules". They are different on purpose: do not
+carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 
 ## Layout
 
 | File | What it is |
 |---|---|
-| `server.mjs` | The whole back end: settings, the password gate, `POST /api/graphql` (passed on to Kith ATS with the key added), the public routes, the built pages. Node only, no packages. |
+| `server.mjs` | The whole back end: settings, the password gate (key mode), Sign in with Kith (OAuth mode), `POST /api/graphql` (passed on to Kith ATS with the key or the signed-in person's token added), the public routes, the built pages. Node only, no packages. |
+| `kith.config.json` | Who the app is for, what it does, its name and colour, its words for stages. See "Read first, then ask". |
+| `config.mjs`, `config.d.mts` | Reads and checks `kith.config.json` for `server.mjs` and for the pages. A missing or broken file reads as the defaults. |
+| `src/config.ts` | The same config for a screen: `config`, and `hasModule()`. |
 | `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
-| `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `KIND`. |
-| `src/App.tsx` | The frame (menu at the side, a sheet on a phone), sign-in, and `SCREENS`, the list of screens. |
+| `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
+| `src/App.tsx` | The frame (menu at the side, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs with a count per stage, and "New job". The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | A job's pipeline board, with a move and a person dialog. The pattern for a read, a write and a failed write. |
-| `src/pages/Setup.tsx` | The first-run screen that says how to get a key. |
+| `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
 | `src/styles.css` | The two CSS lines the components need. Keep every `@import` above the first `@source`. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
-| `api/`, `vercel.json` | Vercel Functions reuse the password gate and GraphQL handler. Vite builds the pages. |
+| `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |
+| `api/`, `vercel.json` | One file per route for Vercel Functions, each handing the request to `server.mjs`. Vite builds the pages. |
 | `render.yaml`, `.node-version` | Hosting on Render. |
 
 ## Add a screen
@@ -58,10 +101,46 @@ not repeat it. Give the form's write a check in `WRITES` in `tools/check.mjs`.
 ## Rules
 
 - **All data goes through `/api/graphql`**, with `gql()`. No other back end.
-- **The key never appears in page code**: nothing under `src/`, no `VITE_`
-  variable, no query string. Only `server.mjs` reads `KITH_ATS_API_KEY`. Never
-  take the key through a web page, and never print it or commit it. If the
-  recruiter pastes it to you, put it in `.env` (git-ignored) and nowhere else.
+- **In OAuth mode (Sign in with Kith):**
+  - **Never add a password**, a PIN, a shared login or a second way in.
+    `APP_PASSWORD` is ignored in this mode on purpose. Who may come in is
+    decided by Kith: a person must be in the workspace, and an admin lets
+    someone in by inviting them there, not by a setting in this app.
+  - **Never store a Kith key or a token outside the session cookie.** No
+    `KITH_ATS_API_KEY`, no token in a database, a file, a log, `localStorage`,
+    a query string or a second cookie. The tokens live encrypted in the
+    `__Host-ats_session` cookie, which page code cannot read, and nowhere
+    else. (`server.mjs` keeps a renewed session in memory for one minute so
+    that two requests do not spend one refresh token twice. That is the whole
+    exception.) The one case for a key is the public apply route: see below.
+  - **Never put the client secret, `SESSION_SECRET` or a token in page code
+    or in the repository**: nothing under `src/`, no `VITE_` variable, not in
+    `kith.config.json`, not in a commit, not in an answer to the page. Only
+    `server.mjs` reads them, from the host's settings. Do not print them.
+  - **Never widen the two GET routes.** `GET /api/auth/login` and
+    `GET /api/auth/callback` are the only addresses a page on another site
+    may open, because a sign-in has to leave the app and come back. Do not
+    add a third, do not let either take a POST's job, and do not make any
+    other route answer a GET (bar `GET /api/session`, which tells a stranger
+    nothing). Every other route stays a JSON POST from this app's own pages.
+  - Leave the cookie as it is: `__Host-` prefix, `Secure`, `HttpOnly`,
+    `SameSite=Lax`, `Path=/` and no `Domain`. That is what stops another
+    customer's app on a neighbouring address from setting or reading it.
+  - Sign-in starts from a link, not a form: the page rules allow a form to
+    post to this app only. Do not loosen them for it.
+  - The recruiter sets nothing. If sign-in fails on a hosted app, say what
+    the page and the server's log say and that it is Kith's to fix. Do not
+    ask them for a key, a secret or a password to work around it.
+- **In key mode (hosting it yourself):** the key never appears in page code:
+  nothing under `src/`, no `VITE_` variable, no query string. Only
+  `server.mjs` reads `KITH_ATS_API_KEY`. Never take the key through a web
+  page, and never print it or commit it. If the recruiter pastes it to you,
+  put it in `.env` (git-ignored) and nowhere else. The password gate, its
+  session cookie and its rate limit are not yours to weaken.
+- **Never switch modes for the recruiter.** Do not remove Sign in with Kith to
+  "simplify" a hosted app, and do not turn a self-hosted app's password into
+  something weaker. Moving a self-hosted app to OAuth mode needs an OAuth
+  client from the recruiter's sign-in service: the README says how.
 - **Never store records anywhere else**: no database, no files, no
   `localStorage` for jobs, people or notes. If Kith ATS has no place for
   something, say so to the recruiter rather than keeping a second copy.
@@ -77,10 +156,19 @@ not repeat it. Give the form's write a check in `WRITES` in `tools/check.mjs`.
   screenshot, before you say it is done. No sideways page scroll, nothing cut
   off, nothing cramped.
 - **Anything open to the internet is a route in the PUBLIC ROUTES part of
-  `server.mjs`**, following the rules written there. The password gate, the
-  session cookie and the rate limits are not yours to weaken. If the recruiter
-  needs a sign-in for each person on a team, say that it needs a real sign-in
-  service and ask before building one.
+  `server.mjs`**, following the rules written there, with its own rate limit.
+  A public route has no signed-in person, so it works with the key. In OAuth
+  mode there is no key, and the public routes answer 404 until the recruiter
+  sets `KITH_ATS_API_KEY` as well as `PUBLIC_APPLY=1`: tell them that this
+  puts a standing key on the app, and let them decide. Never give a public
+  route a signed-in person's token.
+- **A sign-in for each person on a team is OAuth mode.** Do not build one:
+  no user table, no invite codes, no second password. In key mode, say that
+  the app made with Kith's builder has it, or that their own OAuth client
+  switches it on.
+- **Build product screens from Recruit UI and the kit, in both modes.** The
+  sign-in screens in `src/App.tsx` are made from the kit too. A new sign-in
+  state gets a kit `Card`, `Alert` and `Button` like the ones there.
 - Words on screen are for a recruiter: plain, no stage ids, no error codes.
 - Keep it small. No state library, no test framework, no CSS files of your own.
 
@@ -91,7 +179,16 @@ pnpm build && pnpm start          # the built app, http://localhost:5700
 node tools/check.mjs              # signs in, opens each screen, saves shots/*.png. Changes nothing.
 node tools/check.mjs --move       # also moves one person a stage and back
 node tools/check.mjs --new-job    # also opens a job with the New job form, then archives it
+pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
+
+`tools/check.mjs` types the password, so by itself it covers a key-mode app.
+On an OAuth-mode app it photographs the sign-in screen, says it cannot sign
+in to Kith for you, and stops with a failure rather than waiting. To check
+the screens behind sign-in, the recruiter signs in to the app in their own
+browser and gives you the `cookie` request header of one request to it, and
+you pass it for that run only: `SESSION_COOKIE='…' node tools/check.mjs`.
+That cookie is their sign-in: never write it to `.env`, a file or a commit.
 
 Open the PNGs and look at them: the check fails on a page error or a sideways
 scroll, and cannot see a cramped or misaligned screen. The two flags change
@@ -125,15 +222,26 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 
 **The API**
 
-- A key acts as the member who made it and can do everything they can. There
-  are no narrower keys, which is why this app has a server and a password.
+- This app has a server because whatever speaks to Kith ATS holds something
+  that must not reach a browser. In key mode it is the key: a key acts as the
+  member who made it and can do everything they can, there are no narrower
+  keys, and so there is one password in front of it. In OAuth mode it is the
+  client secret and each person's tokens: a token acts as the person who
+  signed in, in the one workspace this app is for, and can do what a member
+  can, apart from making keys or approving a CLI login.
+- In OAuth mode Kith ATS answers 401 when it no longer takes a token.
+  `server.mjs` renews the token once and asks again; if that fails the person
+  is signed out (`APP_SIGNED_OUT`) and sees the sign-in screen. A 403 means
+  the person is not in the workspace: `server.mjs` passes it on as
+  `APP_NOT_A_MEMBER` and the app shows "You're signed in, but you're not in
+  this workspace". Neither is a bug in your screen.
 - A document may ask for introspection (`__schema`, `__type`) twice at most.
 - A query may be 12 levels deep at most, and a list costs three of them
   (`jobs { edges { node {`), so three lists nested in each other leave room
   for little else. Too deep is `QUERY_TOO_COMPLEX`: ask in two requests.
-- A wrong key answers HTTP 401 `{"error":"Invalid API key"}`, not a GraphQL
-  error. `server.mjs` turns it into `APP_KEY_REFUSED` and the app shows the
-  set-up screen.
+- In key mode a wrong key answers HTTP 401 `{"error":"Invalid API key"}`, not
+  a GraphQL error. `server.mjs` turns it into `APP_KEY_REFUSED` and the app
+  shows the set-up screen.
 - The schema lists stages alphabetically. Their order is in `src/stages.ts`.
   The eleven stages are fixed: a workspace cannot add, hide or rename one, so
   rename them in `stages.ts` and leave the ids.
@@ -174,7 +282,8 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   record that something was sent.
 - Whatever a public route writes is recorded as done by the key's owner (a
   note's author, "added by" in the history): the app has to say in its own
-  words that it came from a form.
+  words that it came from a form. What a signed-in person writes in OAuth
+  mode is recorded as done by them.
 - The docs mention a "test workspace". There is no documented way to get one,
   so ask the recruiter before writing practice records into their account.
 
@@ -222,7 +331,9 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 
 **Running and hosting**
 
-- Follow the Vercel section of the README. Enter credentials directly in the host settings. For each new API route, export the shared handler from the matching file in `api/`.
+- An app made with Kith's builder is hosted by Kith: a push to its main branch is the deploy, and its settings are Kith's. There is nothing to enter anywhere.
+- Hosting it yourself: follow the Vercel or Render section of the README. Enter credentials directly in the host settings. For each new API route, export the shared handler from the matching file in `api/` (`api/auth/login.js` is one line: copy it).
+- `kith.config.json` is read by the build for the pages. `server.mjs` reads it too, but so far only for its name in the start-up line. Before a route in `server.mjs` comes to depend on it under Vercel, check the file is in the function's bundle (`includeFiles` in `vercel.json` puts it there).
 
 - The app needs a host that runs Node, not a static host. `render.yaml` is
   written for Render. Its build and start commands have been run from nothing
@@ -235,8 +346,10 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   TypeScript, Tailwind, the types). A host sets `NODE_ENV=production`, a plain
   `pnpm install` then leaves out `devDependencies`, and the build fails with
   `tsc: not found`. Add a package with `pnpm add`, never `pnpm add -D`.
-- The host's health check is `GET /api/session`: it answers 200 without the
-  password and with no key set, and gives nothing away. Keep it that way.
+- The host's health check is `GET /api/session`: it answers 200 to anyone, in
+  both modes, signed in or not, with no key set, and gives nothing away (a
+  signed-in person is told their own name and email, and nobody else's).
+  Keep it that way.
 - `server.mjs` sends a content security policy with the built pages
   (`PAGE_RULES`): scripts, styles, fonts and requests from this app only,
   pictures from any https address. A new embed (a video, a map, a font from
@@ -244,5 +357,12 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   you add its address there. Add only what the feature needs.
 - `server.mjs` refuses any query that names a call which hands out a key or a
   sign-in link (`NEVER`). Leave that list alone.
-- Sign-in allows five wrong tries from one address and fifty in all per fifteen
-  minutes, counted in memory. Restarting the server clears the count.
+- In key mode, sign-in allows five wrong tries from one address and fifty in
+  all per fifteen minutes, counted in memory. Restarting the server clears the
+  count. OAuth mode has no password to guess, so no such limit.
+- In OAuth mode a person stays signed in for thirty days after their last
+  visit. Their token is renewed as it runs out, and each renewal replaces the
+  cookie. On a host that runs several copies of the server at once, two
+  requests can, rarely, both try to renew one token: the sign-in service then
+  ends that sign-in and the person has to sign in again. Do not "fix" this
+  with a database of tokens.

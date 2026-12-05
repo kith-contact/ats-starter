@@ -1,15 +1,19 @@
 // A job's pipeline: Kith ATS's eleven stages in their real order (the schema
 // lists them alphabetically), and this app's words for each.
+import { config } from "./config";
 
 // ─── WHO IS THIS FOR? ───────────────────────────────────────────────────────
 // "agency": you fill jobs for client companies. "in-house": you hire for your
-// own company. This one line picks the column of words below, and whether a
-// job has a client (see NewJobDialog in pages/Jobs.tsx).
-export const KIND = "agency" as "agency" | "in-house";
+// own company. It is `mode` in kith.config.json, and picks the column of words
+// below. (Whether a job has a client also needs the "clients" module: see
+// NewJobDialog in pages/Jobs.tsx.)
+export const KIND = config.mode;
 
 // ─── THE WORDS ──────────────────────────────────────────────────────────────
-// Change the words freely. Leave the ids and the order alone: a workspace
-// cannot add, hide or rename a stage in Kith ATS itself.
+// To change one word, give it in `stages` in kith.config.json, by the stage's
+// id: { "SHORTLISTED": "Put forward" }. It wins over the word here. Leave the
+// ids and the order alone: a workspace cannot add, hide or rename a stage in
+// Kith ATS itself, so an id that is not in this list is ignored.
 const PIPELINE = [
   { id: "SOURCED", tone: "info", agency: "New", "in-house": "Applied" }, // newly added, waiting for a first look
   { id: "LONGLIST", tone: "default", agency: "Longlist", "in-house": "Reviewing" }, // looked at and worth pursuing
@@ -26,6 +30,6 @@ const PIPELINE = [
 
 export type Stage = (typeof PIPELINE)[number]["id"];
 
-export const STAGES = PIPELINE.map(stage => ({ id: stage.id, tone: stage.tone, label: stage[KIND] }));
+export const STAGES = PIPELINE.map(stage => ({ id: stage.id, tone: stage.tone, label: config.stages[stage.id] ?? stage[KIND] }));
 
 export const stageLabel = (stage: string) => STAGES.find(s => s.id === stage)?.label ?? stage;

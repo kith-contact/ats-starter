@@ -1,17 +1,25 @@
 // The whole back end, in one file. Needs Node 22 or newer and no packages.
 //
-//   1. Settings        read from the environment (and from .env on your own computer)
-//   2. Password gate   /api/session, /api/login, /api/logout
-//   3. Kith ATS        POST /api/graphql is passed on with the API key added here
-//   4. PUBLIC ROUTES   the one place for anything that works without the password
-//   5. Pages           the built app in ./dist
+//   1. Settings          read from the environment (and from .env on your own computer) and kith.config.json
+//   2. Password gate     key mode: /api/login, and one Kith ATS key for everyone who knows the password
+//   3. Sign in with Kith OAuth mode: /api/auth/login, /api/auth/callback, and each person's own tokens
+//   4. Kith ATS          POST /api/graphql is passed on with the key or the person's token added here
+//   5. PUBLIC ROUTES     the one place for anything that works without signing in
+//   6. Pages             the built app in ./dist
 //
-// The API key is used in this file only. It is never sent to a browser.
+// The app runs in one of two modes, picked by the settings and never by a request:
+//   key mode     no KITH_OAUTH_CLIENT_ID. One shared password in front of one API key.
+//   OAuth mode   KITH_OAUTH_CLIENT_ID is set. Each person signs in with Kith and acts as themselves.
+//                No password, and no key (bar the public apply route, if you switch it on).
+//
+// The API key, the client secret and every token are used in this file only.
+// None of them is ever sent to a browser, except sealed inside the session cookie.
 import { createServer } from "node:http";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadConfig } from "./config.mjs";
 
 // ─── 1. Settings ────────────────────────────────────────────────────────────
 try { process.loadEnvFile(fileURLToPath(new URL("./.env", import.meta.url))); } catch { /* no .env: fine on a host */ }
@@ -19,19 +27,59 @@ try { process.loadEnvFile(fileURLToPath(new URL("./.env", import.meta.url))); } 
 const PORT = Number(process.env.PORT || 5700);
 const ENDPOINT = process.env.KITH_ATS_ENDPOINT || "https://ats.kith.contact/api/graphql";
 const API_KEY = (process.env.KITH_ATS_API_KEY || "").trim();
-const PASSWORD = process.env.APP_PASSWORD || "";
-const NO_PASSWORD = !process.env.VERCEL && !PASSWORD && process.env.ALLOW_NO_PASSWORD === "1";
 const PUBLIC_APPLY = process.env.PUBLIC_APPLY === "1";
+/** The app's name, mode and modules, from kith.config.json. A missing or broken file reads as the defaults. */
+const CONFIG = loadConfig();
 
+/** "https://acme.example" from any address on it, or "" if it is not an address. */
+const originOf = address => (URL.canParse(address) ? new URL(address).origin : "");
+/** True for an https address, and for a plain http one on this computer (for trying things out). */
+const trusted = address => URL.canParse(address) && (new URL(address).protocol === "https:" || (new URL(address).protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname)));
+
+// OAuth mode ("Sign in with Kith"). Kith's builder sets all of these on a hosted app.
+const OAUTH_CLIENT_ID = (process.env.KITH_OAUTH_CLIENT_ID || "").trim();
+const OAUTH = !!OAUTH_CLIENT_ID;
+const OAUTH_CLIENT_SECRET = (process.env.KITH_OAUTH_CLIENT_SECRET || "").trim();
+const OAUTH_ISSUER = (process.env.KITH_OAUTH_ISSUER || "").trim().replace(/\/+$/, "");
+// `offline_access` is what asks for a refresh token, so a session outlives the day an access token lasts.
+const OAUTH_SCOPES = (process.env.KITH_OAUTH_SCOPES || "").trim() || "openid profile email offline_access";
+const SESSION_SECRET = process.env.SESSION_SECRET || "";
+/** The app's public origin. The sign-in service sends people back to <APP_URL>/api/auth/callback. */
+const APP_URL = originOf((process.env.APP_URL || "").trim());
+/** Which API the person's token is for: sent as `resource` when sign-in starts. */
+const AUDIENCE = (process.env.KITH_ATS_AUDIENCE || "").trim() || originOf(ENDPOINT);
+/** What OAuth mode still needs before it can run. The names only: a value is never printed. */
+const oauthMissing = !OAUTH ? [] : [
+  !OAUTH_CLIENT_SECRET && "KITH_OAUTH_CLIENT_SECRET",
+  !trusted(OAUTH_ISSUER) && "KITH_OAUTH_ISSUER (an https address)",
+  SESSION_SECRET.length < 32 && "SESSION_SECRET (32 random characters or more)",
+  (process.env.APP_URL || "").trim() && !APP_URL && "APP_URL (an address such as https://acme.example)",
+].filter(Boolean);
+
+// Key mode. In OAuth mode there is no password: APP_PASSWORD and ALLOW_NO_PASSWORD are ignored.
+const PASSWORD = OAUTH ? "" : process.env.APP_PASSWORD || "";
+const NO_PASSWORD = !OAUTH && !process.env.VERCEL && !PASSWORD && process.env.ALLOW_NO_PASSWORD === "1";
 const passwordReady = PASSWORD.length >= 10 || NO_PASSWORD;
 
 // ─── Small helpers ──────────────────────────────────────────────────────────
+const MINUTES = 60_000;
+/** How long a browser stays signed in without coming back. */
+const SESSION_DAYS = 30;
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers });
   res.end(JSON.stringify(body));
 }
 /** Errors go out in the shape GraphQL uses, so the page reads every failure one way. */
-const fail = (res, status, code, message) => send(res, status, { errors: [{ message, extensions: { code } }] });
+const fail = (res, status, code, message, headers) => send(res, status, { errors: [{ message, extensions: { code } }] }, headers);
+/** Sends the browser to another address. Never cached: the answer depends on who is asking. */
+function redirect(res, location, cookies = []) {
+  res.writeHead(302, { location, "cache-control": "no-store", ...(cookies.length ? { "set-cookie": cookies } : {}) });
+  res.end();
+}
+/** A string, trimmed and cut to `max`. Anything else is "". */
+const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+/** Compares in constant time: both sides are hashed first, so they are the same length. */
+const same = (a, b) => timingSafeEqual(createHash("sha256").update(String(a)).digest(), createHash("sha256").update(String(b)).digest());
 
 /** The JSON a request carries. Anything else (not JSON, too large) reads as {}. */
 async function readJson(req, limit = 1_000_000) {
@@ -69,15 +117,11 @@ function count(name, windowMs) {
 }
 const add = name => events.get(name)?.push(Date.now());
 
-// ─── 2. Password gate ───────────────────────────────────────────────────────
+// ─── 2. Password gate (key mode) ────────────────────────────────────────────
 const COOKIE = "ats_session";
-const SESSION_DAYS = 30;
-const MINUTES = 60_000;
 // Signed with a secret made from the password, so changing the password signs everyone out.
 const secret = createHmac("sha256", PASSWORD || "no password").update("ats session v1").digest();
-const sign = text => createHmac("sha256", secret).update(text).digest();
-/** Compares in constant time: both sides are hashed first, so they are the same length. */
-const same = (a, b) => timingSafeEqual(sign(String(a)), sign(String(b)));
+const sign = value => createHmac("sha256", secret).update(value).digest();
 
 function signedIn(req) {
   if (NO_PASSWORD) return true;
@@ -107,15 +151,300 @@ async function login(req, res) {
   fail(res, 401, "APP_WRONG_PASSWORD", "That password is not right.");
 }
 
-// ─── 3. Kith ATS ────────────────────────────────────────────────────────────
+// ─── 3. Sign in with Kith (OAuth mode) ──────────────────────────────────────
+// OAuth 2.0 with PKCE against the issuer in KITH_OAUTH_ISSUER. A person presses
+// "Sign in with Kith", which is a link to GET /api/auth/login. That sends them
+// to the sign-in service, which sends them back to GET /api/auth/callback with
+// a code. The code is swapped for the person's own tokens, and the tokens are
+// kept in an encrypted cookie on their browser. Nothing is stored on the server.
+//
+// Those two GET routes are the only ones a page on another site may open (see
+// "The server" below). Do not add a third, and do not give either a second job.
+const SESSION = "ats_session"; // on https it is __Host-ats_session, which no other site's app can set or read
+const SIGN_IN = "ats_signin"; // the few minutes between leaving for the sign-in service and coming back
+const CHUNK = 3_500; // a browser keeps about 4,000 characters in one cookie
+const MAX_CHUNKS = 3;
+
+/** True when the person's browser reached the app over https. */
+const https = req => (APP_URL ? APP_URL.startsWith("https:") : String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https" || !!req.socket?.encrypted);
+/** `__Host-` makes the browser refuse the cookie unless it is Secure, for this exact host and has no Domain. */
+const cookieName = (req, name) => (https(req) ? `__Host-${name}` : name);
+/** One Set-Cookie line. There is no Domain, ever: the cookie belongs to this host alone. */
+const setCookie = (req, name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${https(req) ? "; Secure" : ""}`;
+
+/** The cookies a request carries, by name. */
+function cookiesOf(req) {
+  const jar = new Map();
+  for (const pair of String(req.headers.cookie || "").split(";")) {
+    const at = pair.indexOf("=");
+    const name = pair.slice(0, at).trim();
+    if (at > 0 && !jar.has(name)) jar.set(name, pair.slice(at + 1).trim());
+  }
+  return jar;
+}
+
+// One key for each kind of cookie, made from SESSION_SECRET: a sign-in cookie can never pass as a session.
+const keys = new Map();
+function keyFor(name) {
+  if (!keys.has(name)) keys.set(name, Buffer.from(hkdfSync("sha256", SESSION_SECRET, "", `ats-starter ${name} v1`, 32)));
+  return keys.get(name);
+}
+
+/** Encrypts `data` (AES-256-GCM, a new random IV every time) into Set-Cookie lines, split over numbered cookies if it is long. */
+function seal(req, name, data, seconds) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", keyFor(name), iv);
+  const body = Buffer.concat([cipher.update(JSON.stringify({ ...data, exp: Date.now() + seconds * 1000 }), "utf8"), cipher.final()]);
+  const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
+  const parts = sealed.match(new RegExp(`.{1,${CHUNK}}`, "g"));
+  if (parts.length > MAX_CHUNKS) throw new Error("the session is too large for a cookie");
+  const base = cookieName(req, name);
+  // The first cookie says how many there are: "2.<first part>", then <name>.1 holds the second.
+  const lines = parts.map((part, i) => setCookie(req, i ? `${base}.${i}` : base, i ? part : `${parts.length}.${part}`, seconds));
+  // A longer cookie from before may have left parts this one does not use.
+  const had = cookiesOf(req);
+  for (let i = parts.length; i < MAX_CHUNKS; i++) if (had.has(`${base}.${i}`)) lines.push(setCookie(req, `${base}.${i}`, "", 0));
+  return lines;
+}
+
+/** What `seal` put in the cookie, or null if it is missing, cut short, changed by anyone, or out of date. */
+function unseal(req, name) {
+  try {
+    const jar = cookiesOf(req);
+    const base = cookieName(req, name);
+    const [, parts, first] = /^(\d)\.([\w-]+)$/.exec(jar.get(base) || "") || [];
+    if (!first || Number(parts) < 1 || Number(parts) > MAX_CHUNKS) return null;
+    let sealed = first;
+    for (let i = 1; i < Number(parts); i++) sealed += jar.get(`${base}.${i}`) ?? "!"; // "!" is not in the alphabet: a missing part fails below
+    if (!/^[\w-]+$/.test(sealed)) return null;
+    const raw = Buffer.from(sealed, "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", keyFor(name), raw.subarray(0, 12), { authTagLength: 16 });
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const data = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
+    return data && typeof data === "object" && data.exp > Date.now() ? data : null;
+  } catch {
+    return null; // the wrong key, a changed byte, a missing part: all read as "no cookie"
+  }
+}
+
+/** Set-Cookie lines that remove the cookie and every numbered part of it. */
+const unset = (req, name) => Array.from({ length: MAX_CHUNKS }, (_, i) => setCookie(req, cookieName(req, name) + (i ? `.${i}` : ""), "", 0));
+
+/** The signed-in person's session: { at, rt, atExp, name, email }, the tokens and who they are. Null if signed out. */
+const sessionOf = req => unseal(req, SESSION);
+const sessionCookies = (req, session) => seal(req, SESSION, session, SESSION_DAYS * 86_400);
+
+// The sign-in service's own description of itself: where to send people, where to swap a code.
+// Read once and kept in memory for an hour.
+let discovered = null;
+function discovery() {
+  if (!discovered || Date.now() - discovered.at > 60 * MINUTES) {
+    const found = { at: Date.now(), document: readDiscovery() };
+    found.document.catch(() => { if (discovered === found) discovered = null; }); // it did not answer: the next request asks again
+    discovered = found;
+  }
+  return discovered.document;
+}
+async function readDiscovery() {
+  const response = await fetch(`${OAUTH_ISSUER}/.well-known/openid-configuration`, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(10_000) });
+  const document = response.ok ? await response.json().catch(() => null) : null;
+  for (const endpoint of ["authorization_endpoint", "token_endpoint", "userinfo_endpoint"]) {
+    if (!trusted(document?.[endpoint])) throw new Error(`the sign-in service at KITH_OAUTH_ISSUER did not give a usable ${endpoint} (it answered ${response.status})`);
+  }
+  if (String(document.issuer || "").replace(/\/+$/, "") !== OAUTH_ISSUER) console.warn("The sign-in service names itself differently from KITH_OAUTH_ISSUER. Check that setting.");
+  return {
+    authorization_endpoint: document.authorization_endpoint,
+    token_endpoint: document.token_endpoint,
+    userinfo_endpoint: document.userinfo_endpoint,
+    revocation_endpoint: trusted(document.revocation_endpoint) ? document.revocation_endpoint : null,
+    secretInBody: Array.isArray(document.token_endpoint_auth_methods_supported) && document.token_endpoint_auth_methods_supported.includes("client_secret_post"),
+  };
+}
+
+/** A POST to the sign-in service as this app: the client id and secret go with it, and nowhere else. */
+async function asClient(endpoint, fields, timeout = 15_000) {
+  const { secretInBody } = await discovery();
+  const body = new URLSearchParams({ ...fields, client_id: OAUTH_CLIENT_ID });
+  const headers = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  if (secretInBody) body.set("client_secret", OAUTH_CLIENT_SECRET);
+  else headers.authorization = `Basic ${Buffer.from(`${encodeURIComponent(OAUTH_CLIENT_ID)}:${encodeURIComponent(OAUTH_CLIENT_SECRET)}`).toString("base64")}`;
+  return fetch(endpoint, { method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(timeout) });
+}
+
+/**
+ * Asks the token endpoint for tokens. Null means it said no (the code or the
+ * refresh token is spent or revoked). Trouble reaching it throws instead, so
+ * nobody is signed out because the sign-in service was slow.
+ */
+async function tokens(fields) {
+  const { token_endpoint } = await discovery();
+  const response = await asClient(token_endpoint, fields);
+  const body = await response.json().catch(() => null);
+  if (response.ok && typeof body?.access_token === "string" && body.access_token) {
+    const seconds = Number(body.expires_in) > 0 ? Number(body.expires_in) : 3600;
+    return { at: body.access_token, rt: typeof body.refresh_token === "string" ? body.refresh_token : "", atExp: Date.now() + seconds * 1000 };
+  }
+  // The reason is a short code such as "invalid_grant". Nothing else from the answer is logged: it could hold a token.
+  const reason = /^[\w.-]{1,60}$/.test(body?.error) ? body.error : `HTTP ${response.status}`;
+  if ([400, 401, 403].includes(response.status)) {
+    console.error(`The sign-in service refused a ${fields.grant_type} request: ${reason}`);
+    return null;
+  }
+  throw new Error(`the sign-in service answered ${response.status} to a ${fields.grant_type} request`);
+}
+
+// A refresh token works once: the sign-in service gives a new one each time, and
+// treats a second use of an old one as theft. A page asks for several things at
+// once, so every request that arrives with the same refresh token shares one
+// renewal, and for a minute afterwards a request still carrying the old cookie
+// is given the renewed session rather than spending the old token again.
+// This holds within one running copy of the server. See the README for what can
+// still happen on a host that runs several copies.
+const renewals = new Map(); // a hash of the refresh token → { at, session: a promise }
+function renew(session) {
+  if (!session.rt) return Promise.resolve(null);
+  const now = Date.now();
+  for (const [id, renewal] of renewals) if (now - renewal.at > MINUTES) renewals.delete(id);
+  const id = createHash("sha256").update(session.rt).digest("base64url");
+  let renewal = renewals.get(id);
+  if (!renewal) {
+    renewal = {
+      at: now,
+      session: tokens({ grant_type: "refresh_token", refresh_token: session.rt }).then(fresh => fresh && { name: session.name, email: session.email, ...fresh, rt: fresh.rt || session.rt }),
+    };
+    renewal.session.catch(() => renewals.delete(id)); // could not reach the sign-in service: let the next request try
+    renewals.set(id, renewal);
+  }
+  return renewal.session;
+}
+/** True when the token has under a minute left, so it could run out while Kith ATS is still reading it. */
+const stale = session => session.atExp - Date.now() < MINUTES;
+
+/** The path to open after sign-in. Only a path on this app: never another site, never an /api address. */
+function returnPath(value) {
+  const path = typeof value === "string" ? value : "";
+  // One leading slash, then no backslash and nothing unprintable: "//other.site" and "/\other.site" are other sites.
+  const local = /^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/;
+  if (path.length > 2000 || !local.test(path) || !URL.canParse(path, "http://app.invalid")) return "/";
+  const url = new URL(path, "http://app.invalid");
+  const tidy = url.pathname + url.search + url.hash; // "/..//other.site" has become "//other.site" by now: check again
+  return url.origin === "http://app.invalid" && local.test(tidy) && !url.pathname.startsWith("/api/") ? tidy : "/";
+}
+
+/** This app's own origin, as the person's browser sees it. */
+function appOrigin(req) {
+  if (APP_URL) return APP_URL;
+  // No APP_URL: fine on your own computer. On a host, set it, so this never depends on a header.
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d{1,5})?$/i.test(host)) throw new Error("the request named no usable host: set APP_URL");
+  return `${https(req) ? "https" : "http"}://${host}`;
+}
+
+/** GET /api/auth/login?return=/jobs/abc : leaves for the sign-in service. */
+async function oauthLogin(req, res) {
+  try {
+    const { authorization_endpoint } = await discovery();
+    const state = randomBytes(32).toString("base64url");
+    const verifier = randomBytes(48).toString("base64url"); // PKCE: only its hash leaves now, and the code is useless without it
+    const callback = `${appOrigin(req)}/api/auth/callback`;
+    const to = new URL(authorization_endpoint);
+    for (const [name, value] of Object.entries({
+      response_type: "code",
+      client_id: OAUTH_CLIENT_ID,
+      redirect_uri: callback,
+      scope: OAUTH_SCOPES,
+      state,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      resource: AUDIENCE,
+    })) to.searchParams.set(name, value);
+    const back = returnPath(new URL(req.url, "http://localhost").searchParams.get("return"));
+    redirect(res, to.href, seal(req, SIGN_IN, { state, verifier, callback, back }, 600));
+  } catch (error) {
+    console.error(`Sign-in could not start: ${error.message}`);
+    redirect(res, "/?signin=failed");
+  }
+}
+
+/** GET /api/auth/callback?code=…&state=… : back from the sign-in service. */
+async function oauthCallback(req, res) {
+  const params = new URL(req.url, "http://localhost").searchParams;
+  const started = unseal(req, SIGN_IN);
+  // The state must be the one this browser was sent away with. Without that, a link on
+  // another site could finish a sign-in the person never began. Nothing else is read first.
+  if (!started || !same(params.get("state") ?? "", started.state)) {
+    console.error("Sign-in failed: the answer did not match a sign-in this browser started.");
+    return redirect(res, "/?signin=failed");
+  }
+  const done = unset(req, SIGN_IN); // one use
+  try {
+    const code = params.get("code");
+    if (!code) throw new Error(`the sign-in service sent no code (${/^[\w.-]{1,60}$/.test(params.get("error")) ? params.get("error") : "no reason given"})`);
+    const granted = await tokens({ grant_type: "authorization_code", code, redirect_uri: started.callback, code_verifier: started.verifier });
+    if (!granted) throw new Error("the code was refused");
+    const person = await whoIs(granted.at);
+    redirect(res, returnPath(started.back), [...done, ...sessionCookies(req, { ...granted, ...person })]);
+  } catch (error) {
+    // The reason goes to the log. The person sees the sign-in screen with one plain line.
+    console.error(`Sign-in failed: ${error.message}`);
+    redirect(res, "/?signin=failed", done);
+  }
+}
+
+/** The person's name and email, from the sign-in service. */
+async function whoIs(accessToken) {
+  const { userinfo_endpoint } = await discovery();
+  const response = await fetch(userinfo_endpoint, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(15_000) });
+  const body = response.ok ? await response.json().catch(() => null) : null;
+  if (!body || typeof body !== "object") throw new Error(`the sign-in service answered ${response.status} when asked who signed in`);
+  const email = text(body.email, 200);
+  const name = text(body.name, 200) || text(`${text(body.given_name, 100)} ${text(body.family_name, 100)}`, 200) || text(body.preferred_username, 200) || email || "Signed in";
+  return { name, email };
+}
+
+/** GET /api/session in OAuth mode. Still answers 200 to anyone, and says nothing to someone with no session. */
+async function oauthSession(req, res) {
+  let session = sessionOf(req);
+  let cookies = [];
+  // The page asks this first, alone, before anything else. Renewing a nearly spent token
+  // here means the requests that follow do not each try to renew it themselves.
+  if (session && stale(session)) {
+    try {
+      session = await renew(session);
+      cookies = session ? sessionCookies(req, session) : unset(req, SESSION);
+    } catch (error) {
+      console.error(`GET /api/session: ${error.message}`); // the sign-in service did not answer: say what the cookie says
+    }
+  }
+  send(res, 200, {
+    signedIn: !!session, mode: "oauth", needsPassword: false, hasKey: !!API_KEY,
+    ...(session ? { user: { name: session.name, email: session.email } } : {}),
+  }, cookies.length ? { "set-cookie": cookies } : {});
+}
+
+/** POST /api/logout in OAuth mode. Removes the cookies, and asks the sign-in service to cancel the refresh token. */
+async function oauthLogout(req, res) {
+  const session = sessionOf(req);
+  if (session?.rt) {
+    try {
+      const { revocation_endpoint } = await discovery();
+      if (revocation_endpoint) await asClient(revocation_endpoint, { token: session.rt, token_type_hint: "refresh_token" }, 5_000);
+    } catch { /* best effort: the person is signed out of this app either way */ }
+  }
+  send(res, 200, { signedIn: false }, { "set-cookie": [...unset(req, SESSION), ...unset(req, SIGN_IN)] });
+}
+
+// ─── 4. Kith ATS ────────────────────────────────────────────────────────────
 // Calls that hand out a new key or sign-in. The page never needs one, and a
-// key that reached the browser would undo the point of this server.
+// key that reached the browser would undo the point of this server. In force
+// in both modes.
 const NEVER = /\b(createApiKey|approveCliLogin)\b/;
 
-async function kith(query, variables) {
+/** One request to Kith ATS, as `who`: this app's key, or a signed-in person's token. Never both. */
+async function kith(query, variables, who = { "x-api-key": API_KEY }) {
   const response = await fetch(ENDPOINT, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": API_KEY },
+    headers: { "content-type": "application/json", ...who },
     body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(30_000),
   });
@@ -125,11 +454,13 @@ async function kith(query, variables) {
 }
 
 async function graphql(req, res) {
-  if (!signedIn(req)) return fail(res, 401, "APP_SIGNED_OUT", "Sign in first.");
-  if (!API_KEY) return fail(res, 503, "APP_NO_KEY", "This app has no Kith ATS key yet.");
+  const session = OAUTH ? sessionOf(req) : null;
+  if (OAUTH ? !session : !signedIn(req)) return fail(res, 401, "APP_SIGNED_OUT", "Sign in first.", OAUTH ? { "set-cookie": unset(req, SESSION) } : {});
+  if (!OAUTH && !API_KEY) return fail(res, 503, "APP_NO_KEY", "This app has no Kith ATS key yet.");
   const { query, variables } = await readJson(req);
   if (typeof query !== "string") return fail(res, 400, "APP_BAD_REQUEST", "Send { query, variables }.");
   if (NEVER.test(query)) return fail(res, 403, "APP_NOT_ALLOWED", "This app does not make keys or sign-in links.");
+  if (OAUTH) return graphqlAs(session, req, res, query, variables);
   const answer = await kith(query, variables);
   if (answer.status === 401 || answer.status === 403) {
     return fail(res, 502, "APP_KEY_REFUSED", "Kith ATS did not accept this app's key. It may have been deleted: make a new one and set KITH_ATS_API_KEY again.");
@@ -138,27 +469,64 @@ async function graphql(req, res) {
   send(res, answer.status, answer.body);
 }
 
-/** For this file's own calls: the data, or an error. */
+/** OAuth mode: the request goes to Kith ATS as the signed-in person, with their token and no key. */
+async function graphqlAs(session, req, res, query, variables) {
+  let cookies = []; // a renewed session to send back with the answer
+  const renewed = async () => {
+    session = await renew(session);
+    if (session) cookies = sessionCookies(req, session);
+    return session;
+  };
+  const headers = () => (cookies.length ? { "set-cookie": cookies } : {});
+  const signedOut = () => fail(res, 401, "APP_SIGNED_OUT", "You have been signed out. Sign in again.", { "set-cookie": unset(req, SESSION) });
+  const asPerson = () => kith(query, variables, { authorization: `Bearer ${session.at}` });
+
+  try {
+    if (stale(session) && !(await renewed())) return signedOut();
+    let answer = await asPerson();
+    if (answer.status === 401) {
+      // Kith ATS no longer takes the token. Renew it once and ask once more.
+      if (!(await renewed())) return signedOut();
+      answer = await asPerson();
+      if (answer.status === 401) return signedOut();
+    }
+    // Signed in with Kith, but not a member of the workspace this app is for. The session is kept: an invite fixes it.
+    if (answer.status === 403) return fail(res, 403, "APP_NOT_A_MEMBER", "You're signed in, but you're not in this workspace. Ask an admin to invite you.", headers());
+    if (!answer.body) return fail(res, 502, "APP_UPSTREAM", `Kith ATS answered ${answer.status} with something this app could not read.`, headers());
+    send(res, answer.status, answer.body, headers());
+  } catch (error) {
+    // Kith ATS or the sign-in service could not be reached. A session renewed on the way still goes
+    // back to the browser: its refresh token has replaced the one in the cookie the browser holds.
+    console.error(`POST /api/graphql: ${error.message}`);
+    fail(res, 502, "APP_UPSTREAM", "Something went wrong reaching Kith ATS. Try again in a moment.", headers());
+  }
+}
+
+/** For this file's own calls, which have no signed-in person: made with the key. The data, or an error. */
 async function ask(query, variables) {
   const { status, body } = await kith(query, variables);
   if (!body?.data || body.errors?.length) throw new Error(body?.errors?.[0]?.message || `Kith ATS answered ${status}.`);
   return body.data;
 }
 
-// ─── 4. PUBLIC ROUTES ───────────────────────────────────────────────────────
-// Everything else needs the password. A route in this section is open to the
-// whole internet, and the key behind it can read and change every record, so:
+// ─── 5. PUBLIC ROUTES ───────────────────────────────────────────────────────
+// Everything else needs a signed-in person (the password, or Sign in with Kith).
+// A route in this section is open to the whole internet, and the key behind it
+// can read and change every record, so:
 //   · each route does ONE narrow thing, and builds its own query (never pass on a query a stranger sent)
 //   · check and trim every field; give every route a limit per address and in total
 //   · answer with as little as you can (never a list, never another person's details)
 // Off unless PUBLIC_APPLY=1.
 //
+// A public route has no signed-in person, so it has no token to act with: it
+// needs the key. In OAuth mode there is normally no key, and these routes
+// answer 404 until KITH_ATS_API_KEY is set as well. Never lend a public route
+// a signed-in person's token.
+//
 // POST /api/public/apply   { jobId, name, email, linkedinUrl?, website }
 //   Adds one person to one open job as newly applied. `website` is a bot trap:
 //   put it in the form as a field people cannot see (hidden with CSS,
 //   tabindex -1, autocomplete off). A person leaves it empty; a bot fills it in.
-const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
-
 async function apply(req, res) {
   const mine = `apply:${address(req)}`;
   if (count(mine, 10 * MINUTES) >= 5 || count("apply", 60 * MINUTES) >= 100) {
@@ -192,12 +560,13 @@ async function apply(req, res) {
 }
 
 async function publicRoute(req, res, path) {
-  if (PUBLIC_APPLY && req.method === "POST" && path === "/api/public/apply") return apply(req, res);
+  const open = PUBLIC_APPLY && (!OAUTH || !!API_KEY);
+  if (open && req.method === "POST" && path === "/api/public/apply") return apply(req, res);
   // Add another public route here, and nowhere else.
   fail(res, 404, "APP_NOT_FOUND", "Not found.");
 }
 
-// ─── 5. Pages ───────────────────────────────────────────────────────────────
+// ─── 6. Pages ───────────────────────────────────────────────────────────────
 const DIST = fileURLToPath(new URL("./dist/", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 // What a page may load and where it may send data: this app and nowhere else
@@ -232,27 +601,35 @@ async function page(req, res, path) {
 /** True unless a browser says the request came from a page on another site. */
 function ownPage(req) {
   const origin = req.headers.origin;
-  if (!origin) return true; // not a browser page: curl, a script, the host's health check
+  // No Origin is not a browser page: curl, a script. Key mode lets it try (it still needs the password's cookie).
+  // In OAuth mode only a browser holds a session, and a browser names its origin on every POST, so it is refused.
+  if (!origin) return !OAUTH;
   const host = URL.canParse(origin) ? new URL(origin).host : "";
-  return host === req.headers.host || host === req.headers["x-forwarded-host"];
+  return host === req.headers.host || host === req.headers["x-forwarded-host"] || (!!APP_URL && origin === APP_URL);
 }
 
 export async function handleRequest(req, res) {
   let path = "/";
   try {
     path = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-    if (!passwordReady) return fail(res, 503, "APP_PASSWORD_REQUIRED", "Set APP_PASSWORD to at least 10 characters in the host's settings and redeploy.");
+    if (OAUTH && oauthMissing.length) return fail(res, 503, "APP_SIGN_IN_NOT_SET_UP", `Sign in with Kith is switched on but not finished. Set ${oauthMissing.join(", ")} in the host's settings and redeploy.`);
+    if (!OAUTH && !passwordReady) return fail(res, 503, "APP_PASSWORD_REQUIRED", "Set APP_PASSWORD to at least 10 characters in the host's settings and redeploy.");
     if (!path.startsWith("/api/")) return await page(req, res, path);
 
     if (req.method === "GET" && path === "/api/session") {
-      return send(res, 200, { signedIn: signedIn(req), needsPassword: !NO_PASSWORD, hasKey: !!API_KEY });
+      if (OAUTH) return await oauthSession(req, res);
+      return send(res, 200, { signedIn: signedIn(req), mode: "key", needsPassword: !NO_PASSWORD, hasKey: !!API_KEY });
     }
+    // The two addresses a person's browser is sent to, and sent back to, when they sign in with Kith.
+    // They are plain links, so they arrive as GETs with no Origin. These two, and no others.
+    if (OAUTH && req.method === "GET" && path === "/api/auth/login") return await oauthLogin(req, res);
+    if (OAUTH && req.method === "GET" && path === "/api/auth/callback") return await oauthCallback(req, res);
     // Everything else is a JSON POST from this app's own pages, which a page on another site cannot send.
     if (req.method !== "POST" || !String(req.headers["content-type"]).startsWith("application/json") || !ownPage(req)) {
       return fail(res, 403, "APP_NOT_ALLOWED", "Only this app's own pages can do that.");
     }
-    if (path === "/api/login") return await login(req, res);
-    if (path === "/api/logout") return send(res, 200, { signedIn: false }, { "set-cookie": sessionCookie(req, 0) });
+    if (path === "/api/login" && !OAUTH) return await login(req, res);
+    if (path === "/api/logout") return OAUTH ? await oauthLogout(req, res) : send(res, 200, { signedIn: false }, { "set-cookie": sessionCookie(req, 0) });
     if (path === "/api/graphql") return await graphql(req, res);
     if (path.startsWith("/api/public/")) return await publicRoute(req, res, path);
     fail(res, 404, "APP_NOT_FOUND", "Not found.");
@@ -264,14 +641,19 @@ export async function handleRequest(req, res) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!passwordReady) {
+  if (OAUTH && oauthMissing.length) {
+    console.error(`Sign in with Kith is switched on (KITH_OAUTH_CLIENT_ID is set) but not finished. Set ${oauthMissing.join(", ")} in .env or your host's settings.`);
+    process.exit(1);
+  }
+  if (!OAUTH && !passwordReady) {
     console.error("Set APP_PASSWORD to at least 10 characters in .env or your host's settings. For loopback development only, you can set ALLOW_NO_PASSWORD=1.");
     process.exit(1);
   }
   const host = NO_PASSWORD ? "127.0.0.1" : process.env.HOST || "0.0.0.0";
   createServer(handleRequest).listen(PORT, host, () => {
-    console.log(process.env.BEHIND_VITE ? `The app's server is ready on port ${PORT}. Open the address Vite prints.` : `Your ATS is running at http://localhost:${PORT}`);
-    if (!API_KEY) console.log("Open the app for instructions on getting a Kith ATS key.");
+    console.log(process.env.BEHIND_VITE ? `The app's server is ready on port ${PORT}. Open the address Vite prints.` : `${CONFIG.brand.name} is running at http://localhost:${PORT}`);
+    if (OAUTH) console.log(`People sign in with Kith.${APP_URL ? "" : " APP_URL is not set: fine on your own computer, but set it on a host."}`);
+    else if (!API_KEY) console.log("Open the app for instructions on getting a Kith ATS key.");
   });
   for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));
 }
