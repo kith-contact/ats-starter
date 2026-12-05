@@ -1,11 +1,10 @@
-// Open jobs, each with how many people are at each stage. Opens a job's board.
+// Open jobs, each with who it is for and how its pipeline stands. Opens a job's board.
 // "New job" is this app's one form: copy NewJobDialog for the next one.
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Briefcase, Plus } from "lucide-react";
 import { JobClientBadge } from "@recruiteros/recruit-ui/recruit/job-client-badge";
 import { JobSummaryCard } from "@recruiteros/recruit-ui/recruit/job-summary-card";
-import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
@@ -13,73 +12,107 @@ import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { PageHeader } from "@epicbagel/saas-kit/primitives/page-header";
 import { PageShell } from "@epicbagel/saas-kit/primitives/page-shell";
-import { Skeleton } from "@epicbagel/saas-kit/primitives/skeleton";
+import { ResourceList } from "@epicbagel/saas-kit/primitives/resource-list";
+import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { allPages, gql, useLoad, type Connection } from "../api";
+import { CompanyLogo, type Company } from "../CompanyLogo";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
 import { StartInClaude } from "../StartInClaude";
-import { KIND, STAGES } from "../stages";
+import { KIND, stageLabel } from "../stages";
 
 interface Job {
   id: string;
   title: string;
   location: string | null;
-  client: { name: string } | null;
-  pipelineSummary: { total: number; stages: { stage: string; count: number }[] } | null;
+  createdAt: string;
+  client: Company | null;
+  pipelineSummary: { total: number; lastChangedAt: string | null; stages: { stage: string; count: number }[] } | null;
 }
 
 const OPEN_JOBS = `query OpenJobs($after: String) {
   jobs(first: 100, after: $after, filter: { statuses: [OPEN] }) {
-    edges { node { id title location client { name } pipelineSummary { total stages { stage count } } } }
+    edges { node { id title location createdAt client { name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
 
 const loadJobs = () => allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs);
 
+/** Stages where nobody is being worked any more: placed, ruled out or withdrawn. */
+const DONE = ["HIRED", "REJECTED", "DECLINED"];
+const day = (when: string) => new Date(when).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+const found = (job: Job, query: string) => `${job.title} ${job.client?.name ?? ""} ${job.location ?? ""}`.toLowerCase().includes(query.trim().toLowerCase());
+
 export function JobsPage() {
   const navigate = useNavigate();
-  const { data: jobs, error, loading } = useLoad(loadJobs, []);
+  const { data: jobs, error, loading, reload } = useLoad(loadJobs, []);
   const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState("");
 
   return (
-    <PageShell width="wide">
+    <PageShell width="wide" padding="relaxed">
       {/* First-run call-out: how to start changing this app in Claude Code. Yours to delete (see src/StartInClaude.tsx). */}
       <StartInClaude />
-      <PageHeader title="Open jobs" description="Each job you are working, and how many people are at each stage.">
+      <PageHeader title="Open jobs" description="Each job you are working, who it is for and how its pipeline stands.">
         <Button size="sm" onClick={() => setAdding(true)}><Plus />New job</Button>
       </PageHeader>
-      {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
-      {loading && !jobs ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><Skeleton preset="card-md" /><Skeleton preset="card-md" /></div>
-      ) : jobs?.length === 0 ? (
-        <EmptyState variant="empty" size="md" icon={Briefcase} title="No open jobs yet" description="Open your first job to start adding people to it." action={{ label: "New job", onClick: () => setAdding(true) }} />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {jobs?.map(job => {
-            // The API lists only the stages with someone in them; STAGES puts them in pipeline order.
-            const counts = new Map(job.pipelineSummary?.stages.map(s => [s.stage, s.count]));
-            const facts = STAGES.filter(stage => counts.get(stage.id)).map(stage => ({ id: stage.id, label: stage.label, value: counts.get(stage.id) }));
-            return (
-              <JobSummaryCard
-                key={job.id}
-                title={job.title}
-                subtitle={job.location ?? undefined}
-                badge={job.client ? <JobClientBadge name={job.client.name} /> : undefined}
-                facts={facts.length ? facts : [{ id: "none", label: "Nobody on this job yet", value: 0 }]}
-                onSelect={() => navigate(`/jobs/${job.id}`)}
-              />
-            );
-          })}
-        </div>
-      )}
+      {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
+      <ResourceList<Job>
+        title="Open jobs"
+        showTitle={false}
+        variant="flush"
+        data={jobs}
+        loading={loading && !jobs}
+        error={error ? new Error(error) : null}
+        refetch={reload}
+        filterSchema={[]}
+        filters={{}}
+        onFiltersChange={() => {}}
+        showFilters={false}
+        showViewToggle={false}
+        hideControlsWhenEmpty
+        searchTerm={search}
+        onSearchChange={setSearch}
+        searchPredicate={found}
+        searchPlaceholder={HAS_CLIENTS ? "Search by title or client…" : "Search by title…"}
+        renderItem={job => <JobCard key={job.id} job={job} onOpen={() => navigate(`/jobs/${job.id}`)} />}
+        renderEmpty={() => jobs?.length
+          ? <EmptyState variant="search" size="md" icon={Briefcase} title="No jobs match" description="Try another search." />
+          : <EmptyState variant="empty" size="md" icon={Briefcase} title="No open jobs yet" description="Open your first job to start adding people to it." action={{ label: "New job", onClick: () => setAdding(true) }} />}
+      />
       {adding ? <NewJobDialog onClose={() => setAdding(false)} onCreated={id => navigate(`/jobs/${id}`)} /> : null}
     </PageShell>
   );
 }
 
-interface Company { id: string; name: string }
+/** One job at a glance. Every card has the same rows, so a page of them lines up. */
+function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
+  // The API lists only the stages with someone in them.
+  const count = (stages: (stage: string) => boolean) => (job.pipelineSummary?.stages ?? []).filter(s => stages(s.stage)).reduce((sum, s) => sum + s.count, 0);
+  const waiting = count(stage => stage === "SOURCED");
+  const moving = count(stage => stage !== "SOURCED" && !DONE.includes(stage));
+  const quiet = (value: number) => <Text as="span" variant="inherit" tone="muted">{value}</Text>;
+  return (
+    <JobSummaryCard
+      title={job.title}
+      logo={job.client ? <CompanyLogo company={job.client} /> : undefined}
+      badge={job.client ? <JobClientBadge name={job.client.name} title={`Client: ${job.client.name}`} /> : undefined}
+      facts={[
+        ...(job.location ? [{ id: "location", label: "Location", value: job.location }] : []),
+        { id: "waiting", label: stageLabel("SOURCED"), value: waiting ? <Text as="span" variant="inherit" weight="medium" tone="warning">{waiting}</Text> : quiet(0) },
+        { id: "moving", label: "In pipeline", value: moving ? <Text as="span" variant="inherit" weight="medium">{moving}</Text> : quiet(0) },
+        { id: "total", label: "Total", value: quiet(job.pipelineSummary?.total ?? 0) },
+        { id: "changed", label: "Last change", value: <Text as="span" variant="inherit" tone="muted">{day(job.pipelineSummary?.lastChangedAt ?? job.createdAt)}</Text> },
+        { id: "opened", label: "Opened", value: <Text as="span" variant="inherit" tone="muted">{day(job.createdAt)}</Text> },
+      ]}
+      onSelect={onOpen}
+    />
+  );
+}
+
+interface ClientOption { id: string; name: string }
 interface NewJob { id: string; briefRevision: number }
 
 const CLIENTS = `query Clients($after: String) {
@@ -94,7 +127,7 @@ const EDIT_BRIEF = `mutation EditBrief($input: EditJobBriefInput!) { editJobBrie
 /** A job has a client when this is an agency's app and it has the "clients" module (both in kith.config.json). */
 const HAS_CLIENTS = KIND === "agency" && hasModule("clients");
 
-const loadClients = async () => (HAS_CLIENTS ? (await allPages<Company>(async after => (await gql<{ companies: Connection<Company> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
+const loadClients = async () => (HAS_CLIENTS ? (await allPages<ClientOption>(async after => (await gql<{ companies: Connection<ClientOption> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
 
 /** The pattern for a form: fields in state, one `save` that writes and throws on failure, and FormDialog round it. */
 function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (jobId: string) => void }) {

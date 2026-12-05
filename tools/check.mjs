@@ -76,6 +76,10 @@ async function boardAndPerson({ page, shot, phone }) {
   await page.click("", "[data-slot=candidate-pipeline-card]");
   await page.waitFor(`document.querySelector("[role=dialog]")`);
   await shot("person", { full: false });
+  for (const tab of ["Career", "Contact"]) { // the person's other tabs
+    await page.click(tab, "[role=dialog] [role=tab]");
+    await shot(`person-${tab.toLowerCase()}`, { full: false });
+  }
 }
 
 // ─── 2. THE WRITES ──────────────────────────────────────────────────────────
