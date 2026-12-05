@@ -122,6 +122,8 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     roleChecks: {}, // by call id, once one is started
     styles: {}, // a job's own outreach style, by channel
     shares: [], // profile links made
+    storage: "", // where a file's bytes go: tools/check.mjs points it at the pretend Kith ATS, which keeps what it is sent
+    jobDocuments: withPeople ? [{ id: "jd_1", filename: "Senior AE job spec.pdf", kind: "SPEC", sizeBytes: 182044, summary: "The role, the team and the buyer it sells to.", isProcessing: false, uploadedAt: ago(41), downloadUrl: "https://storage.example/jd_1?signed=1" }] : [],
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
     search: null, // the job's search in Kith Sourcing, once started
     shortlists: [],
@@ -191,6 +193,8 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       return { candidate: { id, history: list(entries) } };
     },
     PersonShares: ({ ids }) => ({ profileShares: list(world.shares.filter(share => share.candidateId === ids[0])) }),
+    JobDocuments: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
+    JobDocumentLink: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
@@ -276,6 +280,13 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     SetOutreachStyle: input => { world.styles[input.channel] = input.style; return { setOutreachStyle: { job: { id: input.jobId } } }; },
     CreateShare: input => { const share = { id: `sh_${world.shares.length + 1}`, url: `https://ats.example/p/tok${world.shares.length + 1}`, status: "ACTIVE", isAnonymised: input.isAnonymised, clientNote: input.clientNote, job: input.jobId ? { id: input.jobId } : null, candidateId: input.candidateId }; world.shares.push(share); return { createProfileShare: { profileShare: share } }; },
     UpdateShare: input => ({ updateProfileShare: { profileShare: Object.assign(world.shares.find(share => share.id === input.profileShareId), { clientNote: input.clientNote }) } }),
+    // Files: server.mjs asks where one goes (AppUpload), sends the bytes there, and the page then names the key.
+    AppUpload: input => ({ createUploadUrl: { key: `uploads/${input.filename}`, uploadUrl: `${world.storage}/${encodeURIComponent(input.filename)}?signed=1` } }),
+    AttachDocument: input => { const document = { id: `d_${world.sent.length}`, filename: input.filename, sizeBytes: null, kind: "OTHER", summary: null, uploadedAt: ago(0) }; const candidate = person(input.candidateId); candidate.documents = list([...candidate.documents.edges.map(edge => edge.node), document]); return { attachCandidateDocument: { candidateDocument: document, changedFields: [] } }; },
+    ReanalyseDocument: input => ({ reanalyseCandidateDocument: { candidateDocument: { id: input.candidateDocumentId } } }),
+    AddContactFromCv: input => { const candidate = somebody(40 + world.contacts.length, input.filename.replace(/\.[a-z]+$/i, ""), { source: "cv" }).candidate; world.contacts.push(candidate); return { addCandidateFromCv: { wasCreated: true, candidate } }; },
+    AddJobDocument: input => { const document = { id: `jd_${world.jobDocuments.length + 1}`, filename: input.filename, kind: input.kind, sizeBytes: null, summary: "Read and merged into the brief.", isProcessing: false, uploadedAt: ago(0), downloadUrl: null }; world.jobDocuments.push(document); return { addJobDocument: { document } }; },
+    DeleteJobDocument: input => { world.jobDocuments = world.jobDocuments.filter(document => document.id !== input.documentId); return { deleteJobDocument: { deletedJobDocumentId: input.documentId } }; },
     SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
       const p = place(jobCandidateId);
       if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });

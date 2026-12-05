@@ -97,3 +97,10 @@ export async function addContact(description: string) {
     `mutation AddContact($input: AddCandidateFromDescriptionInput!) { addCandidateFromDescription(input: $input) { wasCreated candidate { id name } } }`, { input: { description } });
   return answer.addCandidateFromDescription;
 }
+
+/** Adds a person from an uploaded CV (src/upload.ts): Kith ATS reads it, fills in the record and their career, and keeps the file. */
+export async function addContactFromCv(file: { key: string; filename: string; mimeType: string }) {
+  const answer = await gql<{ addCandidateFromCv: { wasCreated: boolean; candidate: { id: string; name: string } } }>(
+    `mutation AddContactFromCv($input: AddCandidateFromCvInput!) { addCandidateFromCv(input: $input) { wasCreated candidate { id name } } }`, { input: { uploadKey: file.key, filename: file.filename, mimeType: file.mimeType } });
+  return answer.addCandidateFromCv;
+}

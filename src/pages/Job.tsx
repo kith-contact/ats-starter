@@ -4,6 +4,7 @@
 //   Screen   the people being worked, longlist to offer  src/pages/job/ScreenTab.tsx
 //   Placements  the people placed, and their terms       src/pages/placements/PlacementsList.tsx
 //   Board    everyone, a column for each stage           src/pages/job/BoardTab.tsx
+//   Documents   the files the brief was built from       src/pages/job/DocumentsTab.tsx
 //
 // This file reads the job and the people the open tab asks for, makes every
 // change to them (`work` below), and opens the person view over whichever tab
@@ -29,6 +30,7 @@ import type { Work } from "../people/work";
 import { stageLabel } from "../stages";
 import { BoardTab } from "./job/BoardTab";
 import { filterSchema, placesRequest, type Filters, type View, type Wave } from "./job/filters";
+import { DocumentsTab } from "./job/DocumentsTab";
 import { JobActions } from "./job/JobActions";
 import { BRIEF_FIELDS, JobBrief } from "./job/JobBrief";
 import { ReviewTab } from "./job/ReviewTab";
@@ -70,6 +72,7 @@ export function JobPage() {
   const view: View = tab === "screen" || tab === "board" ? tab : "review";
   /** The Placements tab is a list of its own: it reads its own people, and the three views above are not shown. */
   const placements = tab === "placements";
+  const documents = tab === "docs";
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<View, Filters>>({ review: {}, screen: {}, board: {} });
@@ -149,19 +152,20 @@ export function JobPage() {
       {job ? <KithSourcing jobId={job.id} blank={job.pipelineSummary?.total === 0} /> : null}
       {notFound ? null : (
         <>
-          <PageTabs<View | "placements">
+          <PageTabs<View | "placements" | "docs">
             ariaLabel="This job's people"
             layout="scroll" // four tabs do not fit a phone at equal widths
-            value={placements ? "placements" : view}
+            value={placements ? "placements" : documents ? "docs" : view}
             onValueChange={next => navigate(`/jobs/${jobId}/${next}`)}
             items={[
               { value: "review", label: "Review", badge: job?.toReview.totalCount ? <CountBadge value={job.toReview.totalCount} /> : undefined },
               { value: "screen", label: "Screen" },
               { value: "placements", label: "Placements" },
               { value: "board", label: "Board" },
+              { value: "docs", label: "Documents" },
             ]}
           />
-          {placements ? <PlacementsList jobId={jobId} /> : view === "review" ? (
+          {placements ? <PlacementsList jobId={jobId} /> : documents ? <DocumentsTab jobId={jobId} onChanged={() => void header.reload()} /> : view === "review" ? (
             <ReviewTab {...tabProps} wave={header.data?.waves.find(wave => wave.id === filters.review.wave)} cleared={!!job?.pipelineSummary?.total && job.toReview.totalCount === 0} onGoToScreen={() => navigate(`/jobs/${jobId}/screen`)} />
           ) : view === "screen" ? <ScreenTab {...tabProps} /> : <BoardTab {...tabProps} />}
         </>

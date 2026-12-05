@@ -8,6 +8,7 @@ import { JobSummaryCard } from "@recruiteros/recruit-ui/recruit/job-summary-card
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
+import { FileDropzone } from "@epicbagel/saas-kit/primitives/file-dropzone";
 import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { PageHeader } from "@epicbagel/saas-kit/primitives/page-header";
@@ -22,6 +23,8 @@ import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
 import { KithSourcing } from "../KithSourcing";
 import { StartInClaude, useCallOutShowing } from "../StartInClaude";
+import { DOCUMENT_TYPES } from "../upload";
+import { addJobDocument } from "./job/DocumentsTab";
 import { KIND } from "../stages";
 import { When } from "../When";
 
@@ -146,7 +149,9 @@ export function NewJobDialog({ onClose, onCreated, client }: { onClose: () => vo
   const [companyId, setCompanyId] = useState(client?.id ?? "");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const created = useRef<NewJob | null>(null);
+  const sent = useRef(0); // how many documents have gone
 
   async function save() {
     // Two calls: createJob takes a title and a client, and everything else is the job's brief.
@@ -157,6 +162,14 @@ export function NewJobDialog({ onClose, onCreated, client }: { onClose: () => vo
       await gql(EDIT_BRIEF, { input: { jobId: job.id, baseRevision: job.briefRevision, ...brief } }).catch(() => {
         throw new Error("The job is open, but its location and description did not save. Try again, or cancel to carry on without them.");
       });
+    }
+    // The brief's documents, one at a time: the first is the job spec. Kith ATS reads each into the brief. One that is sent is not sent again.
+    while (files.length) {
+      const [file] = files;
+      await addJobDocument(job.id, file, sent.current++ ? "INFO" : "SPEC").catch(caught => {
+        throw new Error(`The job is open, but ${file.name} was not added. ${caught instanceof Error ? caught.message : ""} Try again, or cancel and add it from the job's Documents tab.`);
+      });
+      files.shift();
     }
   }
   // Closing once the job exists goes to it, whether its brief saved or not.
@@ -178,6 +191,8 @@ export function NewJobDialog({ onClose, onCreated, client }: { onClose: () => vo
       <FormField label="About the role" htmlFor="job-description">
         <Textarea id="job-description" rows={4} value={description} onChange={event => setDescription(event.target.value)} />
       </FormField>
+      {/* The brief's own documents (a job spec, notes from the client): Kith ATS reads them into the brief once the job is open. */}
+      <FileDropzone multiple accept={DOCUMENT_TYPES} onFiles={added => setFiles(current => [...current, ...added])} label="Drop the role's documents, or choose files" description={files.length ? files.map(file => file.name).join(", ") : "Optional. PDF, Word, Markdown, text or HTML."} />
     </FormDialog>
   );
 }

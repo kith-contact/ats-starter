@@ -128,10 +128,11 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 
 | File | What it is |
 |---|---|
-| `server.mjs` | The whole back end: settings, the password gate (key mode), Sign in with Kith (OAuth mode), `POST /api/graphql` (passed on to Kith ATS with the key or the signed-in person's token added), the public routes, the built pages. Node only, no packages. |
+| `server.mjs` | The whole back end: settings, the password gate (key mode), Sign in with Kith (OAuth mode), `POST /api/graphql` (passed on to Kith ATS with the key or the signed-in person's token added), `POST /api/upload` (a file, passed on to where Kith ATS says it goes), the public routes, the built pages. Node only, no packages. |
 | `kith.config.json` | Who the app is for, what it does, its name and colour, its words for stages. See "Read first, then ask". |
 | `config.mjs`, `config.d.mts` | Reads and checks `kith.config.json` for `server.mjs` and for the pages. A missing or broken file reads as the defaults. |
 | `src/config.ts` | The same config for a screen: `config`, and `hasModule()`. |
+| `src/upload.ts` | `uploadFile()`: a file to Kith ATS's storage, through `POST /api/upload`. See "Files" under Rules. |
 | `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
@@ -140,8 +141,8 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
-| `src/pages/Job.tsx` | One job: its header, its tabs (Review, Screen, Placements, Board, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
-| `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
+| `src/pages/Job.tsx` | One job: its header, its tabs (Review, Screen, Placements, Board, Documents, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
+| `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `DocumentsTab.tsx` (the brief's files: drop, download, delete), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
 | `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
 | `src/pages/clients/` | Clients (`/clients`), for an agency with the `clients` module. `Clients.tsx` is the list and "Add company"; `Client.tsx` one company, with a file for each tab (`OverviewTab.tsx`, `ContactsTab.tsx`, `JobsTab.tsx`, `PitchesTab.tsx`); `CompanyForm.tsx` the company's fields; `PitchEdit.tsx` a pitch page's editor; `data.ts` every read and change. Pitch pages show only with the `gtm` module as well, in a workspace Kith ATS has business development on for. A NEW pitch page is made in Kith ATS, which finds its candidates: this app is refused that, so do not build it. |
 | `src/pages/placements/` | Placements (`/placements`): everyone at the last stage of a job, with the terms of the hire. `PlacementsList.tsx` is the list (the screen, and a job's Placements tab with `jobId`), `PlacementDialog.tsx` the terms, `data.ts` the read and the save. The pattern for a save that sends a version (`STALE_VERSION`). |
@@ -208,7 +209,8 @@ not repeat it. Give the form's write a check in `WRITES` in `tools/check.mjs`.
     may open, because a sign-in has to leave the app and come back. Do not
     add a third, do not let either take a POST's job, and do not make any
     other route answer a GET (bar `GET /api/session`, which tells a stranger
-    nothing). Every other route stays a JSON POST from this app's own pages.
+    nothing). Every other route stays a JSON POST from this app's own pages,
+    bar `POST /api/upload`, which takes a file as its body (see "Files").
   - Leave the cookie as it is: `__Host-` prefix, `Secure`, `HttpOnly`,
     `SameSite=Lax`, `Path=/` and no `Domain`. That is what stops another
     customer's app on a neighbouring address from setting or reading it.
@@ -231,6 +233,20 @@ not repeat it. Give the form's write a check in `WRITES` in `tools/check.mjs`.
   `localStorage` for jobs, people or notes. If Kith ATS has no place for
   something, say so to the recruiter rather than keeping a second copy.
   (`localStorage` is fine for a remembered tab or filter.)
+- **Files go through `POST /api/upload`, and nowhere else.** A page cannot
+  send a file to storage itself: the page rules let it talk to this app only.
+  `uploadFile()` in `src/upload.ts` posts the file to this app's server, which
+  asks Kith ATS (as the signed-in person) where it goes, sends the bytes there
+  and answers the file's key; the screen then names that key in
+  `attachCandidateDocument`, `addCandidateFromCv` or `addJobDocument`. The
+  route's rules are written above it in `server.mjs` and are not yours to
+  loosen: the address the bytes go to comes from Kith ATS and never from the
+  request, nothing but the bytes and their type is sent there, and the
+  purposes, file types and size (15 MB) are fixed lists. Do not add a route
+  that reads a file back, and do not add a storage address to the page rules:
+  a document is opened from the link Kith ATS gives for it (`Candidate.cvUrl`,
+  `JobDocument.downloadUrl`: ask for it when it is pressed, it lasts two
+  minutes) with `window.open`. Under Vercel a request stops at 4.5 MB.
 - **Use Recruit UI and the kit before writing a component.** Look in
   `node_modules/@recruiteros/recruit-ui/dist/recruit/*.d.ts` and
   `node_modules/@epicbagel/saas-kit/dist/primitives/*.d.ts` first: the comments
@@ -450,8 +466,7 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   build it: enriching a profile (`enrichCandidate`), running an agent
   (`runAgent`), Kith's own dictation for voice notes
   (`startDictationSession`), and taking a contact off the record (no call for
-  it). Uploading or opening a document needs a route in `server.mjs` first:
-  the page rules stop a page sending a file anywhere but this app.
+  it).
 - Three pieces of Kith ATS's own app are not in the kits yet, and this app has
   a plain stand-in for each, in one place, to swap when they arrive: dates
   with the exact time in a pop-up (`src/When.tsx`), setting a person's owner

@@ -311,6 +311,32 @@ async function jobLeftovers({ page, shot, job }, world) {
   console.log("renamed the job, changed its client and rejected two people together, and the pretend Kith ATS agrees");
 }
 
+// `--people` only: a file dropped on a job's Documents tab and one on a person, through the built app, its page rules
+// and POST /api/upload, to the pretend storage. (Sign-in, the refusals and what goes on the wire are `pnpm check:auth`'s.)
+async function files({ page, shot, job }, { world, ats }) {
+  /** Gives the first file picker on screen a file, as choosing one would. */
+  const choose = (within, name, type, words) => page.evaluate(`(() => { const input = document.querySelector(${JSON.stringify(`${within} input[type=file]`)}); const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(words)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} })); input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await page.goto(`${base}/jobs/${job.id}/docs`);
+  await page.waitForText("Senior AE job spec.pdf");
+  await choose("", "Client call notes.txt", "text/plain", "They want someone who has sold to retailers.");
+  const added = await sentBy(page, world, "AddJobDocument");
+  const stored = ats.stored.at(-1);
+  if (added.uploadKey !== "uploads/Client call notes.txt" || added.kind !== "INFO" || added.jobId !== job.id || stored?.bytes.toString() !== "They want someone who has sold to retailers." || stored.headers["content-type"] !== "text/plain" || stored.headers.cookie || stored.headers["x-api-key"]) throw new Error(`The job document did not arrive as dropped: ${JSON.stringify(added)} ${JSON.stringify(stored?.headers)}`);
+  await page.waitForText("Client call notes.txt");
+  await shot("job-documents", { full: false });
+  await page.goto(`${base}/jobs/${job.id}/board`);
+  await page.click("Alexandra Whitfield-Montgomery", "[data-slot=candidate-pipeline-card]");
+  await page.waitFor(`document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`);
+  await page.click("Career", "[role=dialog] [role=tab]");
+  await page.waitFor(`document.querySelector("[role=dialog] input[type=file]")`);
+  await choose("[role=dialog]", "Reference.md", "text/markdown", "# A reference");
+  const attached = await sentBy(page, world, "AttachDocument");
+  if (attached.candidateId !== "c_3" || attached.uploadKey !== "uploads/Reference.md" || attached.mimeType !== "text/markdown") throw new Error(`The person's document did not arrive as dropped: ${JSON.stringify(attached)}`);
+  await page.waitForText("Reference.md");
+  await shot("person-documents", { full: false });
+  console.log("dropped a document on a job and one on a person, and the pretend storage and Kith ATS agree");
+}
+
 // ─── 2. THE WRITES ──────────────────────────────────────────────────────────
 // Each runs at desktop width when its flag is given: it changes a record
 // through the screen, then reads the change back from the API. Add yours here.
@@ -548,8 +574,9 @@ if (process.argv.includes("--people")) {
   const world = pretendWorkspace({ withPeople: true });
   const ats = await fakeAts({ apiKey: "pretend_key" });
   ats.answer = world.answer;
+  world.storage = `${new URL(ats.endpoint).origin}/storage`; // a file's bytes go to the pretend Kith ATS, which keeps them in `stored`
   const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1" });
-  pretend = { world, stop: () => Promise.all([app.stop(), ats.close()]) };
+  pretend = { world, ats, stop: () => Promise.all([app.stop(), ats.close()]) };
   base = app.url;
 }
 
@@ -601,6 +628,7 @@ else for (const size of SIZES) {
       if (pretend) await personTabs({ page, shot, ...people }, pretend.world);
       if (pretend) await decide({ page, shot, ...people }, pretend.world);
       if (pretend) await jobLeftovers({ page, shot, ...people }, pretend.world);
+      if (pretend) await files({ page, shot, ...people }, pretend);
     }
   } catch (error) {
     failures.push(`${size.name}: ${error.message}`);

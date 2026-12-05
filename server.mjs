@@ -4,6 +4,7 @@
 //   2. Password gate     key mode: /api/login, and one Kith ATS key for everyone who knows the password
 //   3. Sign in with Kith OAuth mode: /api/auth/login, /api/auth/callback, and each person's own tokens
 //   4. Kith ATS          POST /api/graphql is passed on with the key or the person's token added here
+//   4b. Files            POST /api/upload: a file from a signed-in page, passed on to where Kith ATS says it goes
 //   5. PUBLIC ROUTES     the one place for anything that works without signing in
 //   6. Pages             the built app in ./dist
 //
@@ -507,6 +508,78 @@ async function graphqlAs(session, req, res, query, variables) {
   }
 }
 
+// ─── 4b. Files ──────────────────────────────────────────────────────────────
+// POST /api/upload?purpose=…&filename=…&ownerId=… with the file as the request's
+// body and its type as `content-type`. A page cannot send a file to storage
+// itself (the page rules let it talk to this app only), so this route does it:
+// it asks Kith ATS, as the signed-in person, where the file goes
+// (`createUploadUrl`), sends the bytes there, and answers the file's key. The
+// page then names that key in the call the file is for (`attachCandidateDocument`,
+// `addCandidateFromCv`, `addJobDocument`), through POST /api/graphql as usual.
+//
+// The rules that keep it from becoming a way to send anything anywhere:
+//   - signed-in people only, from this app's own pages, exactly as POST /api/graphql
+//   - the address the bytes go to comes from Kith ATS and nowhere else: never from the request
+//   - nothing but that one PUT is sent, with no cookie, key or token on it
+//   - the purposes, the file types and the size are fixed below
+// There is no route that reads a file back: a document is opened from the link
+// Kith ATS gives for it (`cvUrl`, `downloadUrl`), in a new tab.
+const UPLOAD_PURPOSES = ["CANDIDATE_DOCUMENT", "CV", "JOB_DOCUMENT"];
+const UPLOAD_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/markdown", "text/plain", "text/html"];
+const UPLOAD_LIMIT = 15_000_000; // bytes. A host may allow less: Vercel stops a request at 4.5 MB.
+const CREATE_UPLOAD_URL = `mutation AppUpload($input: CreateUploadUrlInput!) { createUploadUrl(input: $input) { key uploadUrl } }`;
+
+/** The bytes a request carries, or null when there are more than `limit`. */
+async function readBytes(req, limit) {
+  if (Buffer.isBuffer(req.body)) return req.body.length <= limit ? req.body : null; // a Vercel Function may have read it already
+  if (typeof req.body === "string") return Buffer.byteLength(req.body) <= limit ? Buffer.from(req.body) : null;
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function upload(req, res) {
+  let session = OAUTH ? sessionOf(req) : null;
+  if (OAUTH ? !session : !signedIn(req)) return fail(res, 401, "APP_SIGNED_OUT", "Sign in first.", OAUTH ? { "set-cookie": unset(req, SESSION) } : {});
+  if (!OAUTH && !API_KEY) return fail(res, 503, "APP_NO_KEY", "This app has no Kith ATS key yet.");
+  const asked = new URL(req.url, "http://localhost").searchParams;
+  const purpose = asked.get("purpose");
+  const filename = text(asked.get("filename"), 300);
+  const ownerId = text(asked.get("ownerId"), 120);
+  const mimeType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (!UPLOAD_PURPOSES.includes(purpose) || !filename || /[\u0000-\u001f\/\\]/.test(filename)) return fail(res, 400, "APP_BAD_REQUEST", "Say what the file is for and what it is called.");
+  if (!UPLOAD_TYPES.includes(mimeType)) return fail(res, 415, "APP_FILE_TYPE", "That kind of file can't be uploaded. Use a PDF, a Word document (DOCX), Markdown, plain text or HTML.");
+  if (Number(req.headers["content-length"]) > UPLOAD_LIMIT) return fail(res, 413, "APP_FILE_TOO_LARGE", "That file is too large. 15 MB at most.");
+  const bytes = await readBytes(req, UPLOAD_LIMIT);
+  if (!bytes) return fail(res, 413, "APP_FILE_TOO_LARGE", "That file is too large. 15 MB at most.");
+  if (!bytes.length) return fail(res, 400, "APP_BAD_REQUEST", "The file is empty.");
+
+  let cookies = []; // a renewed session to send back with the answer
+  const headers = () => (cookies.length ? { "set-cookie": cookies } : {});
+  if (OAUTH && stale(session)) {
+    session = await renew(session);
+    if (!session) return fail(res, 401, "APP_SIGNED_OUT", "You have been signed out. Sign in again.", { "set-cookie": unset(req, SESSION) });
+    cookies = sessionCookies(req, session);
+  }
+  const answer = await kith(CREATE_UPLOAD_URL, { input: { purpose, filename, mimeType, ...(ownerId ? { ownerId } : {}) } }, OAUTH ? { authorization: `Bearer ${session.at}` } : undefined);
+  if (answer.status === 401) return OAUTH ? fail(res, 401, "APP_SIGNED_OUT", "You have been signed out. Sign in again.", { "set-cookie": unset(req, SESSION) }) : fail(res, 502, "APP_KEY_REFUSED", "Kith ATS did not accept this app's key.");
+  if (answer.status === 403) return fail(res, 403, OAUTH ? "APP_NOT_A_MEMBER" : "APP_KEY_REFUSED", OAUTH ? "You're signed in, but you're not in this workspace. Ask an admin to invite you." : "Kith ATS did not accept this app's key.", headers());
+  const made = answer.body?.data?.createUploadUrl;
+  if (!made?.key || !trusted(made.uploadUrl)) {
+    const refusal = answer.body?.errors?.[0];
+    return fail(res, 502, "APP_UPLOAD_REFUSED", refusal?.extensions?.code === "NOT_CONFIGURED" ? "Kith ATS has no file storage set up." : refusal?.message || "Kith ATS did not say where to put the file.", headers());
+  }
+  // The one request this route makes on the file's behalf: the bytes, their type, and nothing that says who sent them.
+  const stored = await fetch(made.uploadUrl, { method: "PUT", headers: { "content-type": mimeType }, body: bytes, redirect: "error", signal: AbortSignal.timeout(60_000) });
+  if (!stored.ok) return fail(res, 502, "APP_UPLOAD_FAILED", `The file did not reach storage (HTTP ${stored.status}). Try again.`, headers());
+  send(res, 200, { key: made.key, filename, mimeType }, headers());
+}
+
 /** For this file's own calls, which have no signed-in person: made with the key. The data, or an error. */
 async function ask(query, variables) {
   const { status, body } = await kith(query, variables);
@@ -629,6 +702,8 @@ export async function handleRequest(req, res) {
     // They are plain links, so they arrive as GETs with no Origin. These two, and no others.
     if (OAUTH && req.method === "GET" && path === "/api/auth/login") return await oauthLogin(req, res);
     if (OAUTH && req.method === "GET" && path === "/api/auth/callback") return await oauthCallback(req, res);
+    // A file, sent by one of this app's own pages as the request's body (see "Files" above). Not JSON, so it is routed before the rule below.
+    if (req.method === "POST" && path === "/api/upload") return ownPage(req) ? await upload(req, res) : fail(res, 403, "APP_NOT_ALLOWED", "Only this app's own pages can do that.");
     // Everything else is a JSON POST from this app's own pages, which a page on another site cannot send.
     if (req.method !== "POST" || !String(req.headers["content-type"]).startsWith("application/json") || !ownPage(req)) {
       return fail(res, 403, "APP_NOT_ALLOWED", "Only this app's own pages can do that.");

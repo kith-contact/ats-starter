@@ -17,6 +17,9 @@ with its people three ways:
   out", "They've replied", …), how you contacted them, rule out and withdrew.
 - **Board**: everyone, a column for each stage, moved by a drag.
 
+A job also has its brief (with must-haves to change in place), its placements
+and its documents: drop a file and Kith ATS reads it into the brief.
+
 Open anyone to see why they were sourced, the decision and grade, notes (and
 leave one), tags, every job they are on, their documents and career, who on
 the team knows them and how to reach them.

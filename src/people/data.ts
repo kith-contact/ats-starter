@@ -7,7 +7,8 @@
 //
 // Every mutation below is one Kith ATS lets an app like this run. Some things
 // Kith ATS's own app does are refused to it, so they are not here: enriching a
-// profile, running an agent, Kith's own dictation, and uploading a file.
+// profile, running an agent and Kith's own dictation. A file reaches Kith ATS
+// through this app's server first (src/upload.ts), then one of the calls here.
 import { allPages, gql, type Connection } from "../api";
 import type { Grade } from "../grades";
 import type { Stage } from "../stages";
@@ -357,4 +358,14 @@ export async function createShare(candidateId: string, jobId: string | undefined
 export async function updateShare(profileShareId: string, clientNote: string) {
   return (await gql<{ updateProfileShare: { profileShare: ProfileShare } }>(
     `mutation UpdateShare($input: UpdateProfileShareInput!) { updateProfileShare(input: $input) { profileShare { ${SHARE} } } }`, { input: { profileShareId, clientNote: clientNote.trim() || null } })).updateProfileShare.profileShare;
+}
+
+// ─── DOCUMENTS ──────────────────────────────────────────────────────────────
+/** Attaches an uploaded file (src/upload.ts) to a person. Kith ATS reads it and fills in what it can of their record. */
+export async function attachDocument(candidateId: string, file: { key: string; filename: string; mimeType: string }) {
+  await gql(`mutation AttachDocument($input: AttachCandidateDocumentInput!) { attachCandidateDocument(input: $input) { candidateDocument { id } changedFields } }`, { input: { candidateId, uploadKey: file.key, filename: file.filename, mimeType: file.mimeType } });
+}
+/** Asks Kith ATS to read one of a person's documents again. */
+export async function reanalyseDocument(documentId: string) {
+  await gql(`mutation ReanalyseDocument($input: ReanalyseCandidateDocumentInput!) { reanalyseCandidateDocument(input: $input) { candidateDocument { id } } }`, { input: { candidateDocumentId: documentId } });
 }

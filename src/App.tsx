@@ -42,7 +42,7 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
  */
 const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
-  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen, placements or board
+  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen, placements, board or docs
   { path: "/placements", page: PlacementsPage, label: "Placements", icon: Handshake },
   { path: "/candidates", page: RolodexPage, label: "Rolodex", icon: ContactRound },
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
