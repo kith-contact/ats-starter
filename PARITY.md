@@ -9,7 +9,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 - **Matched**: here, built from the same components as the product.
 - **Part (x)**: allowed and buildable, not built yet. The letter is the order it is being built in:
   (a) Rolodex, (b) Clients, (c) Placements, (d) the rest of the person view and the job screen (done),
-  (e) Calls (done), (f) Rules, (g) what is left.
+  (e) Calls (done), (f) Rules (done), (g) what is left.
 - **Not allowed**: Kith ATS refuses an app signed in with Kith the operation (named, with the rule
   from `packages/api/src/graph/hosted-app.ts` in the Recruit repo).
 - **Not a workspace feature**: general SaaS chrome, staff-only, or part of running Kith ATS itself.
@@ -23,7 +23,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
 | Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched (Clients for an agency with the `clients` module) | `src/App.tsx` (`SCREENS`) |
-| Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Matched for Calls (without its count). Rules: part (f). Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
+| Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Matched for Calls (without its count) and Rules. Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
 | Workspace switcher, user menu, theme switcher, Help, Docs | `components/WorkspaceSidebar.tsx` | Not a workspace feature: general SaaS chrome. One app is one workspace; the colour is `brand.colour` in `kith.config.json` | Sign out only |
 | Impersonation banner, locked-feature gates, onboarding modal, deep-link recovery | `components/Layout.tsx` | Not a workspace feature: staff and Kith ATS's own onboarding | |
 | Live refresh when a teammate changes something | `RealtimeBridge.tsx` | Not allowed: `createRealtimeToken` (CREDENTIALS). Screens read again on focus or after a change | |
@@ -130,7 +130,8 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Calls: matched calls, link another person, check against open jobs | `components/MatchedCalls.tsx` | Matched | `calls/Calls.tsx` |
 | Calls: first run, connecting a call-notes service, "Call settings" | `components/CallNotesConnections.tsx` | Not allowed: `connectCallNotes`, `syncCallNotes`, `disconnectCallNotes` (INTEGRATIONS). The first-run screen links to Kith ATS to connect | `calls/Calls.tsx` |
 | Calls: the count beside "Calls" in the menu | `components/Layout.tsx` | Part (g) (`viewer.alertCounts.unmatchedCalls`) | |
-| Rules: screening rules, outreach tone | `pages/Rules.tsx`, `pages/rules/` | Part (f), to read only. Not allowed: every save on it is `updateRecruiterFramework` (WORKSPACE_SETTINGS) | |
+| Rules: screening rules (must-haves, nice-to-haves, red flags) and outreach tone, to read | `pages/Rules.tsx`, `pages/rules/` | Matched, read-only, with a link to Kith ATS to change them | `src/pages/rules/Rules.tsx` |
+| Rules: add, remove or reword a rule; edit a tone | `pages/Rules.tsx` | Not allowed: every save is `updateRecruiterFramework` (WORKSPACE_SETTINGS); `captureRecruiterFramework` likewise | |
 
 ## Not a workspace's own ATS
 

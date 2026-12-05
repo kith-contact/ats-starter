@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -34,6 +34,7 @@ import { HAS_CLIENTS, JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
 import { PlacementsPage } from "./pages/placements/Placements";
 import { RolodexPage } from "./pages/rolodex/Rolodex";
+import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
 import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 
@@ -50,6 +51,7 @@ const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: L
   { path: "/clients/pitches/:pitchId/edit", page: PitchEditPage, show: HAS_CLIENTS },
   { path: "/clients/:companyId/:tab?", page: ClientPage, show: HAS_CLIENTS }, // tab: overview (when left out), contacts, jobs or pitches
   { path: "/calls", page: CallsPage, label: "Calls", icon: PhoneCall, group: "tools" },
+  { path: "/rules", page: RulesPage, label: "Rules", icon: BookOpenCheck, group: "tools" },
 ];
 const SCREENS = ALL_SCREENS.filter(screen => screen.show !== false);
 

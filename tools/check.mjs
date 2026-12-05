@@ -56,6 +56,7 @@ const SCREENS = [
   { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
   { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
   { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
+  { name: "rules", path: "/rules", ready: "[data-slot=empty-state], [role=tablist]", also: rules },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
   // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
   ...(CLIENTS ? [

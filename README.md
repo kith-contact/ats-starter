@@ -32,7 +32,8 @@ contact" from a few typed words.
 owner of each.
 
 **Calls** is the inbox of call transcripts to match to a person (calls arrive
-from a call-notes service connected in Kith ATS).
+from a call-notes service connected in Kith ATS). **Rules** shows your default
+screening rules and outreach tone, which are set in Kith ATS.
 
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.
