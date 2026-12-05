@@ -18,6 +18,7 @@ import { CopyButton } from "@epicbagel/saas-kit/primitives/copy-button";
 import { EditableList } from "@epicbagel/saas-kit/primitives/editable-list";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
+import { FileDropzone } from "@epicbagel/saas-kit/primitives/file-dropzone";
 import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { PageHeader } from "@epicbagel/saas-kit/primitives/page-header";
@@ -29,7 +30,8 @@ import { SwitchField } from "@epicbagel/saas-kit/primitives/switch-field";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { useLoad } from "../../api";
-import { draftPitchMessage, loadPitch, readRoleFromLink, readRoleFromText, updatePitch, type PitchDraft, type Role } from "./data";
+import { DOCUMENT_TYPES, uploadFile } from "../../upload";
+import { draftPitchMessage, loadPitch, readRoleFromFile, readRoleFromLink, readRoleFromText, updatePitch, type PitchDraft, type Role } from "./data";
 
 const CURRENCIES = [{ value: "USD", label: "USD $" }, { value: "GBP", label: "GBP £" }, { value: "EUR", label: "EUR €" }];
 const reason = (caught: unknown, otherwise: string) => (caught instanceof Error && caught.message ? caught.message : otherwise);
@@ -163,14 +165,16 @@ function ReadRole({ onRead, say }: { onRead: (role: Role) => void; say: (problem
 
   return (
     <Stack gap="sm">
-      <ChipTabs label="Where to read the role from" marginBottom="none" items={[{ id: "text", label: "Paste text" }, { id: "link", label: "Link" }]} value={from} onChange={setFrom} />
-      {from === "text"
+      <ChipTabs label="Where to read the role from" marginBottom="none" items={[{ id: "file", label: "Upload" }, { id: "text", label: "Paste text" }, { id: "link", label: "Link" }]} value={from} onChange={setFrom} />
+      {from === "file"
+        ? <FileDropzone accept={DOCUMENT_TYPES} label="Drop the job brief here, or choose a file" description="PDF, Word, Markdown, text or HTML." busyLabel="Reading the role…" onFile={async file => { say(null); try { onRead(await readRoleFromFile(await uploadFile(file, "JOB_DOCUMENT"))); } catch (caught) { say(reason(caught, "Couldn't read that file")); } }} />
+        : from === "text"
         ? <FormField label="Paste the job description" htmlFor="role-text"><Textarea id="role-text" rows={4} placeholder="Paste the full job listing here…" value={source.text} onChange={event => setSource({ ...source, text: event.target.value })} /></FormField>
         : <FormField label="The job listing's address" htmlFor="role-link" description="Works with careers pages and hosted PDFs. If the site blocks access, paste the listing instead."><Input id="role-link" type="url" placeholder="Paste the job-listing URL…" value={source.link} onChange={event => setSource({ ...source, link: event.target.value })} /></FormField>}
-      <Stack direction="horizontal" gap="sm">
+      {from === "file" ? null : <Stack direction="horizontal" gap="sm">
         <Button type="button" size="sm" variant="outline" disabled={!ready || reading} onClick={() => void read()}>{reading ? "Reading the role…" : "Read the role"}</Button>
         <Button type="button" size="sm" variant="ghost" disabled={!value} onClick={() => setSource({ ...source, [from]: "" })}>Clear</Button>
-      </Stack>
+      </Stack>}
     </Stack>
   );
 }

@@ -1,4 +1,5 @@
-// Open jobs, each with who it is for and how its pipeline stands. Opens a job's board.
+// Jobs, each with who it is for and how its pipeline stands: the open ones first, with chips for
+// closed and archived ones. Opens a job.
 // "New job" is this app's one form: copy NewJobDialog for the next one.
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -40,13 +41,24 @@ export interface Job {
 }
 
 const OPEN_JOBS = `query OpenJobs($after: String) {
-  jobs(first: 100, after: $after, filter: { statuses: [OPEN] }) {
+  jobs(first: 100, after: $after, filter: { statuses: [OPEN, CLOSED, ARCHIVED] }) {
     edges { node { id title location status createdAt updatedAt client { name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
 
-const loadJobs = () => allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs);
+/** Every job but drafts, newest first. */
+const loadJobs = async () => (await allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+// ─── THE CHIPS AND THE FILTERS ──────────────────────────────────────────────
+// The screen opens on the open jobs. Archived jobs show only under "Archived".
+const CHIPS = [
+  { id: "all", label: "All", filters: {} },
+  { id: "open", label: "Open", filters: { status: "OPEN" } },
+  { id: "closed", label: "Closed", filters: { status: "CLOSED" } },
+  { id: "archived", label: "Archived", filters: { status: "ARCHIVED" } },
+];
+const kept = (job: Job, filters: Record<string, any>) => (!filters.status || job.status === filters.status) && (!filters.client || job.client?.name === filters.client);
 
 /** Stages that are not "in pipeline": placed and ruled out. (People waiting for a first look are counted apart, as "To review".) */
 const DONE = ["HIRED", "REJECTED"];
@@ -57,39 +69,47 @@ export function JobsPage() {
   const { data: jobs, error, loading, reload } = useLoad(loadJobs, []);
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<Record<string, any>>({ status: "OPEN" });
+  const shown = jobs?.filter(job => (job.status === "ARCHIVED") === (filters.status === "ARCHIVED") && kept(job, filters));
+  const clients = [...new Set((jobs ?? []).flatMap(job => (job.client ? [job.client.name] : [])))].sort();
   const callOutShowing = useCallOutShowing();
 
   return (
     <PageShell width="wide" padding="relaxed">
       {/* First-run call-out: how to start changing this app in Claude Code. Yours to delete (see src/StartInClaude.tsx). */}
       <StartInClaude />
-      <PageHeader title="Open jobs" description="Each job you are working, who it is for and how its pipeline stands.">
+      <PageHeader title="Jobs" description="Each job you are working, who it is for and how its pipeline stands.">
         <Button size="sm" onClick={() => setAdding(true)}><Plus />New job</Button>
       </PageHeader>
       {/* "Connect Kith Sourcing", while there are no jobs (small under the call-out above, so the screen has one large thing). Yours to delete (see src/KithSourcing.tsx). */}
       <KithSourcing blank={jobs?.length === 0} compact={callOutShowing} />
       {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
       <ResourceList<Job>
-        title="Open jobs"
+        title="Jobs"
         showTitle={false}
         variant="flush"
-        data={jobs}
+        data={shown}
         loading={loading && !jobs}
         error={error ? new Error(error) : null}
         refetch={reload}
-        filterSchema={[]}
-        filters={{}}
-        onFiltersChange={() => {}}
-        showFilters={false}
+        showFilters
+        filterSchema={[
+          { id: "status", field: "status", label: "Status", type: "enum", options: [{ value: "OPEN", label: "Open" }, { value: "CLOSED", label: "Closed" }, { value: "ARCHIVED", label: "Archived" }] },
+          ...(HAS_CLIENTS && clients.length ? [{ id: "client", field: "client", label: "Client", type: "enum" as const, options: clients.map(name => ({ value: name, label: name })) }] : []),
+        ]}
+        filters={filters}
+        onFiltersChange={setFilters}
+        filterPredicate={() => true} // `shown` is already what the chips and filters keep
+        quickFilters={CHIPS}
+        quickFiltersAppearance="underline"
         showViewToggle={false}
-        hideControlsWhenEmpty
         searchTerm={search}
         onSearchChange={setSearch}
         searchPredicate={found}
         searchPlaceholder={HAS_CLIENTS ? "Search by title or client…" : "Search by title…"}
         renderItem={job => <JobCard key={job.id} job={job} onOpen={() => navigate(`/jobs/${job.id}`)} />}
         renderEmpty={() => jobs?.length
-          ? <EmptyState variant="search" size="md" icon={Briefcase} title="No jobs match" description="Try another search." />
+          ? <EmptyState variant="search" size="md" icon={Briefcase} title="No jobs match this view" description="Try another filter or search." />
           : <EmptyState variant="empty" size="md" icon={Briefcase} title="No open jobs yet" description="Open your first job to start adding people to it." action={{ label: "New job", onClick: () => setAdding(true) }} />}
       />
       {adding ? <NewJobDialog onClose={() => setAdding(false)} onCreated={id => navigate(`/jobs/${id}`)} /> : null}

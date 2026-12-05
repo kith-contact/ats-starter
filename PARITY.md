@@ -7,9 +7,6 @@ and where it stands here. Keep it true: change a row's status in the commit that
 **Status**
 
 - **Matched**: here, built from the same components as the product.
-- **Part (x)**: allowed and buildable, not built yet. The letter is the order it is being built in:
-  (a) Rolodex, (b) Clients, (c) Placements, (d) the rest of the person view and the job screen (done),
-  (e) Calls (done), (f) Rules (done), (g) what is left.
 - **Not allowed**: Kith ATS refuses an app signed in with Kith the operation (named, with the rule
   from `packages/api/src/graph/hosted-app.ts` in the Recruit repo).
 - **Not a workspace feature**: general SaaS chrome, staff-only, or part of running Kith ATS itself.
@@ -23,7 +20,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
 | Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched (Clients for an agency with the `clients` module) | `src/App.tsx` (`SCREENS`) |
-| Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Matched for Calls (without its count) and Rules. Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
+| Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Matched for Calls and Rules. Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
 | Workspace switcher, user menu, theme switcher, Help, Docs | `components/WorkspaceSidebar.tsx` | Not a workspace feature: general SaaS chrome. One app is one workspace; the colour is `brand.colour` in `kith.config.json` | Sign out only |
 | Impersonation banner, locked-feature gates, onboarding modal, deep-link recovery | `components/Layout.tsx` | Not a workspace feature: staff and Kith ATS's own onboarding | |
 | Live refresh when a teammate changes something | `RealtimeBridge.tsx` | Not allowed: `createRealtimeToken` (CREDENTIALS). Screens read again on focus or after a change | |
@@ -35,7 +32,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
 | Jobs list: cards, search, New job (title, client, location, description) | `pages/Dashboard.tsx` | Matched | `src/pages/Jobs.tsx` |
-| Jobs list: All / Open / Closed / Archived tabs, Status and Client filters, newest first | `pages/Dashboard.tsx` | Part (g) | Open jobs only |
+| Jobs list: All / Open / Closed / Archived, Status and Client filters, newest first | `pages/Dashboard.tsx` | Matched | `src/pages/Jobs.tsx` |
 | New job by dropping the brief's documents | `pages/Dashboard.tsx`, `packages/shared-ui/src/job-spec-upload.tsx` | Matched inside the New job form (a dropzone under its fields). The product's own upload card and first-run hero (`JobSpecUpload`) need lifting | `src/pages/Jobs.tsx` |
 | Strips over the jobs list: latest calls (add to rolodex, add to job, dismiss), team call actions, worth revisiting | `components/CallActionsBanner.tsx`, `TeamActionsStrip.tsx` | Needs lifting: both are app-local. `callActions`, `completeCallAction` and `dismissCallAction` are allowed | |
 | Import briefs from Kith Sourcing | `components/KithBriefImportDialog.tsx` | Not allowed: `importKithSearches` (INTEGRATIONS) | |
@@ -43,7 +40,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Job header: client logo and badge, location | `pages/JobDetail/JobHeader.tsx` | Matched | `src/pages/Job.tsx` |
 | Job header: rename, archive, view client, set or change the client | `JobHeader.tsx`, `JobClientPicker.tsx` | Matched, as dialogs from the Actions menu. Renaming by pressing the title (`EditableText`) and the search-or-create client popover (`JobClientPicker.tsx`) need lifting | `src/pages/job/JobActions.tsx` |
 | Job brief card: the role, pay, location, and must-haves, nice-to-haves and red flags changed in place | `pages/JobDetail/JobBrief.tsx` | Matched | `src/pages/job/JobBrief.tsx` |
-| Job brief: earlier versions and what changed | `pages/JobDetail/JobBrief.tsx` | Part (g) (`Job.briefRevisions`, `JobBriefChanges`) | |
+| Job brief: earlier versions and what each changed | `pages/JobDetail/JobBrief.tsx` | Matched | `src/pages/job/BriefVersions.tsx` |
 | Source tab (the review feed): cards, Yes/No with reasons, grade chips, filters, wave filter | `pages/JobDetail/SourceTab.tsx`, `components/JobCandidateCard.tsx` | Matched | `src/pages/job/ReviewTab.tsx`, `src/people/ReviewCard.tsx` |
 | Review feed: wave summary | `SourceTab.tsx` | Matched with a stand-in (a kit `Callout`); the product's own block needs lifting | `ReviewTab.tsx` |
 | Review feed: tick several and rule out at once; Owner filter | `components/review-queue/` | Matched | `src/pages/job/ReviewTab.tsx`, `job/filters.ts` |
@@ -53,14 +50,15 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Board tab | `pages/JobDetail/BoardTab.tsx` | Matched | `src/pages/job/BoardTab.tsx` |
 | Add to other project, keeping or removing them from this one | `pages/JobDetail/TransferProjectDialog.tsx` | Matched with a stand-in (`src/people/TransferDialog.tsx`); the dialog needs lifting | |
 | From calls tab: people a call suggests for the job, add to role, dismiss, restore | `pages/JobDetail/CallSuggestionsTab.tsx` | Matched | `src/pages/job/FromCallsTab.tsx` |
-| Present tab: record what was shown to the client and their answer | `pages/JobDetail/PresentTab.tsx` | Part (g) (`recordPresentation`, `recordPresentationResponse`, `CandidatePresentationRecorder`) | |
+| Present tab: share one candidate's profile; the profiles shared, with views and the client's answer; open, copy, pause, resume, archive | `pages/JobDetail/PresentTab.tsx` | Matched (an agency with the `clients` module) | `src/pages/job/PresentTab.tsx` |
 | Placements tab | `pages/JobDetail/PlacementTab.tsx` | Matched | `src/pages/Job.tsx`, `placements/PlacementsList.tsx` |
 | Documents tab: list, kind, upload, download, delete | `components/JobDocumentsTab.tsx` | Matched | `src/pages/job/DocumentsTab.tsx`, `server.mjs` (`POST /api/upload`) |
 | Documents tab: preview a PDF in the page | `components/JobDocumentsTab.tsx` | Not allowed here: the page rules let a page show nothing from another address, and this app has no route that reads a file back. Download opens it | |
-| Job portal (a link for the client) | `pages/JobDetail/JobPortalCard.tsx` | Part (g) (`configureJobPortal`) | |
-| Agent tab (the sourcing agent's conversation) | `pages/JobDetail/AgentTab.tsx` | Part (g) (`sendJobAgentMessage`; running an agent is not allowed: `runAgent`, AGENTS_AND_BILLING) | |
-| Audit tab | `components/job-audit-graph.ts` | Part (g) (`Job.auditTrail`) | |
-| Example candidates | `components/ExampleCandidates.tsx` | Part (g) (`setJobExampleCandidates`) | |
+| Live shortlist (one link to everyone at the later stages): make it, copy, preview, blind profiles, pause, resume, replace the link | `pages/JobDetail/JobPortalCard.tsx` | Matched | `job/PresentTab.tsx` |
+| Live shortlist options: which stages, the hiring team shown, "Copy email" | `pages/JobDetail/JobPortalCard.tsx` | Needs lifting: the options panel is app-local (`configureJobPortal` takes `stages` and the team) | |
+| Agent tab (the sourcing agent's conversation) | `pages/JobDetail/AgentTab.tsx` | Needs lifting: the conversation is drawn by app-local parts (`SourcingConversationMessage`). `sendJobAgentMessage` is allowed; running an agent is not (`runAgent`, AGENTS_AND_BILLING) | |
+| Audit tab: every decision, stage move and note on the job, by day, with All / Decisions / Notes / System | `components/JobAuditTab.tsx` | Matched with `CandidateActivityTimeline`; the product's own feed needs lifting | `src/pages/Job.tsx`, `src/people/person/AuditTab.tsx` |
+| Example candidates (people the brief should find more like) | `components/ExampleCandidates.tsx` | Needs lifting: the picker is app-local (`setJobExampleCandidates` is allowed) | |
 
 ## A person
 
@@ -77,7 +75,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Suggested roles tab: roles raised from their calls, add to a role | `components/candidate-detail/` | Matched | `src/people/person/RolesTab.tsx` |
 | Signals tab: every signal about them, act, snooze, dismiss | `components/candidate-detail/` | Matched | `person/SignalsTab.tsx` |
 | Outreach tab: draft a message per channel, copy it, set the job's style for the channel | `components/candidate-detail/CandidateOutreachSection.tsx` | Matched | `person/OutreachTab.tsx` |
-| Outreach tab: drafts an agent stored (approve, dismiss, mark sent) | `components/OutreachDraftsPanel.tsx` | Part (g) (`reviewOutreachDraft`); the drafter itself is an agent, which this app cannot run | |
+| Outreach tab: drafts an agent stored (approve, mark sent, dismiss, copy) | `components/OutreachDraftsPanel.tsx` | Matched: shown when there are any. The drafter itself is an agent, which this app cannot run (`runAgent`, AGENTS_AND_BILLING) | `person/OutreachTab.tsx` |
 | Calls tab: their calls, who was there, the transcript, check against open jobs, unlink | `components/candidate-detail/CandidateCallCard.tsx` | Matched | `person/CallsTab.tsx` |
 | Audit tab: stage moves, decisions, notes and agent runs on every job, by day, with All / Decisions / Notes / System | `packages/shared-ui/src/audit-feed.tsx` | Matched with Recruit UI's `CandidateActivityTimeline`; the product's own feed (teammate filter, search, status pills) needs lifting | `person/AuditTab.tsx` |
 | Share a profile with a client (a button in the header): named or blind, a written note, the link | `components/ShareProfileDialog.tsx` | Matched (an agency with the `clients` module) | `src/people/ShareDialog.tsx` |
@@ -119,7 +117,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Create job on a client by dropping the brief's documents | `components/JobBriefUpload.tsx` | Matched inside the New job form | `src/pages/Jobs.tsx` |
 | Pitches tab (the `gtm` module, where Kith ATS has business development on): list, filters, Edit, Preview, Copy link, Mark sent, Revoke link, Mark won | `pages/business/PitchList.tsx` | Matched | `clients/PitchesTab.tsx` |
 | Edit a pitch page: the role (read again from pasted text or a link), blind profiles, the note with "Draft for me", title, booking link, Loom, expiry | `pages/OutreachPageNew.tsx`, `pages/outreach-page/` | Matched | `clients/PitchEdit.tsx` |
-| Read a pitch's role from an uploaded file or a pasted screenshot | `pages/OutreachPageNew.tsx` | Part (g) (`parseBriefUpload`; the upload route is there, images are not on its list of file types) | |
+| Read a pitch's role from an uploaded file | `pages/OutreachPageNew.tsx` | Matched for documents (`parseBriefUpload`). A screenshot is not taken: this app's upload route takes documents only | `clients/PitchEdit.tsx` |
 | Create a pitch page ("Build pitch and source 10 candidates"), sourcing progress, "Try sourcing again" | `pages/OutreachPageNew.tsx` | Not allowed: `createPitchPage` with `sourceCandidates` or `requestFill` (its resolver refuses an app signed in with Kith), `retryPitchPageSourcing` (PAID_OR_BULK_WORK), `fillPitchPage` (STAFF). The product has no way to pick the candidates by hand, so there is no screen to match | "Create pitch page in Kith ATS" on a client opens Kith ATS's own builder |
 | Dictate a pitch's note | `pages/outreach-page/ClaimPresentationFields.tsx` | Not allowed: `startDictationSession` (CREDENTIALS) | |
 | Colours and "about us" on the pages a client sees | `components/ClientPageBranding.tsx` | Not allowed: `updateWorkspaceBrand` (WORKSPACE_SETTINGS) | |
@@ -129,7 +127,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Calls (`/reconcile` in the product, `/calls` here): the inbox of calls to match (attach to a guess, a search or someone new; dismiss), filters (source, possible match), search | `pages/Reconcile.tsx` | Matched | `src/pages/calls/Calls.tsx` |
 | Calls: matched calls, link another person, check against open jobs | `components/MatchedCalls.tsx` | Matched | `calls/Calls.tsx` |
 | Calls: first run, connecting a call-notes service, "Call settings" | `components/CallNotesConnections.tsx` | Not allowed: `connectCallNotes`, `syncCallNotes`, `disconnectCallNotes` (INTEGRATIONS). The first-run screen links to Kith ATS to connect | `calls/Calls.tsx` |
-| Calls: the count beside "Calls" in the menu | `components/Layout.tsx` | Part (g) (`viewer.alertCounts.unmatchedCalls`) | |
+| Calls: the count beside "Calls" in the menu | `components/Layout.tsx` | Matched | `src/App.tsx` |
 | Rules: screening rules (must-haves, nice-to-haves, red flags) and outreach tone, to read | `pages/Rules.tsx`, `pages/rules/` | Matched, read-only, with a link to Kith ATS to change them | `src/pages/rules/Rules.tsx` |
 | Rules: add, remove or reword a rule; edit a tone | `pages/Rules.tsx` | Not allowed: every save is `updateRecruiterFramework` (WORKSPACE_SETTINGS); `captureRecruiterFramework` likewise | |
 
@@ -153,6 +151,9 @@ stand-in in one file, until it is lifted and both use it.
 | Piece | In the product | What it draws | Here until then |
 |---|---|---|---|
 | `SmartSearch` | `@epicbagel/ui-kit/primitives/smart-search` (not in the public kit) | The Rolodex's "search or ask" box: suggestions, the interpretation, the error | Plain search |
+| Live shortlist options | `pages/JobDetail/JobPortalCard.tsx` | Which stages the shortlist shows, the hiring team on it, "Copy email" | The link, blind profiles, pause, replace |
+| Sourcing agent conversation | `pages/JobDetail/AgentTab.tsx` (`SourcingConversationMessage`) | A job's Agent tab: the conversation with the sourcing agent | Nothing: "View in Kith Sourcing" on the job |
+| `ExampleCandidates` | `components/ExampleCandidates.tsx` | Example candidates on a brief: search the Rolodex or paste a LinkedIn address | Nothing |
 | `JobSpecUpload` | `packages/shared-ui/src/job-spec-upload.tsx` | The jobs screen's upload card: staged files, "Create job from N files", the first-run hero, "email your brief" | A dropzone in the New job form |
 | `CallActionsBanner`, `TeamActionsStrip` | `components/CallActionsBanner.tsx`, `components/TeamActionsStrip.tsx` | The "Latest calls" bar over the jobs list: each call's person, add to rolodex or to a job, dismiss | Nothing: the Calls screen and a job's From calls tab |
 | `RolodexCandidateCard` wiring | `components/RolodexCandidateCard.tsx` | Which job leads a card, its facts, the note and signal wording | `src/pages/rolodex/RolodexCard.tsx` composes `CandidateRelationshipCard` the same way |

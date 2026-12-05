@@ -4,14 +4,16 @@
 // read, which can be set for the job.
 import { useState } from "react";
 import { CandidateOutreachComposer } from "@recruiteros/recruit-ui/recruit/candidate-outreach-composer";
+import { CandidateOutreachDraftList } from "@recruiteros/recruit-ui/recruit/candidate-outreach-drafts";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
 import { useLoad } from "../../api";
-import { draftOutreach, loadOutreachStyles, setOutreachStyle, type OutreachChannel } from "../data";
+import { draftOutreach, loadOutreachStyles, loadStoredDrafts, reviewDraft, setOutreachStyle, type OutreachChannel } from "../data";
 import type { PersonTabProps } from "../PersonDialog";
 
 const CHANNELS: { value: OutreachChannel; label: string }[] = [
   { value: "EMAIL", label: "Email" }, { value: "LINKEDIN_NOTE", label: "LinkedIn note" }, { value: "LINKEDIN_INMAIL", label: "LinkedIn InMail" }, { value: "WHATSAPP", label: "WhatsApp" },
 ];
+const STORED_CHANNELS = { EMAIL: "Email", LINKEDIN: "LinkedIn", SMS: "SMS", WHATSAPP: "WhatsApp" };
 const HAS_SUBJECT: OutreachChannel[] = ["EMAIL", "LINKEDIN_INMAIL"];
 
 export function OutreachTab({ person, here }: PersonTabProps) {
@@ -25,6 +27,9 @@ export function OutreachTab({ person, here }: PersonTabProps) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState<string | null>(null); // the style as it is being changed, or null
   const [saving, setSaving] = useState(false);
+
+  const stored = useLoad(() => (place ? loadStoredDrafts(place.id) : Promise.resolve([])), [place?.id]);
+  const review = (id: string, status: "APPROVED" | "SENT" | "DISMISSED") => reviewDraft(id, status).then(() => stored.reload(), () => setProblem("Could not update this draft"));
 
   if (!place) return <EmptyState variant="empty" size="md" title="Pick a job first" description="Open this person from one of their jobs to draft outreach." />;
   const style = styles.data?.find(s => s.channel === channel);
@@ -49,6 +54,7 @@ export function OutreachTab({ person, here }: PersonTabProps) {
   }
 
   return (
+    <>
     <CandidateOutreachComposer<OutreachChannel>
       channels={CHANNELS}
       channel={channel}
@@ -65,5 +71,16 @@ export function OutreachTab({ person, here }: PersonTabProps) {
       onCopy={() => void copy()}
       onEditDraft={message => setDraft(current => current && { ...current, message })}
     />
+    {/* Messages an outreach agent in Kith ATS has written and kept. This app cannot run that agent: it shows what there is. */}
+    {stored.data?.length ? (
+      <CandidateOutreachDraftList
+        border="top"
+        drafts={stored.data.map(draft => ({ ...draft, channel: { label: STORED_CHANNELS[draft.channel] }, status: draft.status.toLowerCase() as Lowercase<typeof draft.status> }))}
+        onApprove={draft => review(String(draft.id), "APPROVED")}
+        onMarkSent={draft => review(String(draft.id), "SENT")}
+        onDismiss={draft => review(String(draft.id), "DISMISSED")}
+      />
+    ) : null}
+    </>
   );
 }
