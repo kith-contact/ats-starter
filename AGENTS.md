@@ -56,10 +56,53 @@ to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
   colour, a stage word) is not a first change: leave it `true`.
 - If the recruiter wants the call-out back, set it to `true` again.
 - It is theirs to restyle or remove. To remove it for good, delete the file
-  and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`,
-  and `startInClaude` in `tools/check.mjs`.
+  and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`
+  (`useCallOutShowing` there keeps the sourcing prompt small beside it: pass
+  nothing for `compact`), and `startInClaude` in `tools/check.mjs`.
 - The prompt it copies holds the repository's name and the page's own address
   and nothing else. Never add a key, a token or a password to it.
+
+## Connect Kith Sourcing
+
+Kith Sourcing reads a job's brief, finds people and delivers them to the job
+in shortlists. A workspace connects it once. Until then the app shows a
+prompt, "Your jobs are here. Kith Sourcing finds the people.", and after that
+a job offers "Start a search". All of it is `src/KithSourcing.tsx`, built
+from the kit's `ConnectPrompt`.
+
+- **Where it shows.** On the two blank slates, for everyone: the jobs screen
+  with no jobs, and a job with nobody on it. When `modules` in
+  `kith.config.json` has `"sourcing"` it also shows, small, above the jobs
+  list. "Not now" hides it in that browser (`useDismissed`, from the kit).
+  On the first screen it is small while the "still vanilla" call-out is up,
+  so the screen has one large thing, and large once that is hidden or gone.
+- **Who sees what.** A workspace admin gets "Connect Kith Sourcing". A member
+  gets "Copy link for your admin". If the connection breaks, an admin sees
+  "Kith Sourcing needs reconnecting" whatever they dismissed, and a member
+  sees nothing. It shows nothing while it loads, or when Kith ATS has no Kith
+  Sourcing to offer (`isConfigured` is false).
+- **This app cannot connect by itself, and must not try.** Connecting is a
+  link to Kith ATS: `<Kith ATS>/integrations?connect=kith&from=app`. The admin
+  presses Connect once there, and Kith ATS offers the way back, which it
+  looks up itself. Kith ATS refuses an app signed in with Kith the calls that
+  start, finish, check or end the connection (`startKithConnection`,
+  `completeKithConnection`, `checkKithConnection`, `disconnectKith`), because
+  this app's code is the customer's to change and code that could connect
+  could point a workspace at someone else's Kith account. Do not call them,
+  do not proxy them through `server.mjs` with a key, and do not add a return
+  address, a token or anything else to the link.
+- **What it may do.** Read `kithIntegration { status isConfigured
+  viewerCanManage error workspaceName }` (read again whenever the person
+  comes back to the page), call `startKithSearch(input: { jobId })` for a
+  job, and read `job { kithSearch { status searchUrl replyUrl question {
+  text } } tranches }`. A tranche is one shortlist. A job has one search at
+  most: a second start is refused with `KITH_SEARCH_EXISTS`.
+- **Where Kith ATS is.** `GET /api/session` tells a signed-in page `kithAts`:
+  the address of `KITH_ATS_ENDPOINT` without its path. It is not a secret.
+- **To remove it**, delete `src/KithSourcing.tsx`, the lines that import
+  from it in `src/pages/Jobs.tsx` and `src/pages/Job.tsx`, and part 3 of
+  `tools/check.mjs` with its line in part 4. To build sourcing screens of
+  the recruiter's own instead, start from `JobSearch` in that file.
 
 ## Two ways to sign in
 
@@ -94,6 +137,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/CompanyLogo.tsx` | A company's logo, or its initial when there is none: a job's client, and the app's own brand in the menu. |
 | `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
+| `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | A job's pipeline board with a search and grade filters, a move, and a person dialog with tabs (how they fit and their stage, career, contact). The pattern for a read, a write, a failed write and a second read when something is opened. |
@@ -209,6 +253,7 @@ pnpm build && pnpm start          # the built app, http://localhost:5700
 node tools/check.mjs              # signs in, opens each screen, saves shots/*.png. Changes nothing.
 node tools/check.mjs --move       # also moves one person a stage and back
 node tools/check.mjs --new-job    # also opens a job with the New job form, then archives it
+node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
 
@@ -225,9 +270,11 @@ scroll, and cannot see a cramped or misaligned screen. The two flags change
 real records, each read back from the API: ask the recruiter first, or use a
 test workspace.
 
-`check.mjs` has three parts: `SCREENS` (add each screen you build), `WRITES`
-(add a check for each thing your screens save) and the check itself, which
-you can leave alone. Its settings come from the environment or `.env`: `PORT`
+`check.mjs` has four parts: `SCREENS` (add each screen you build), `WRITES`
+(add a check for each thing your screens save), Kith Sourcing (`--sourcing`:
+it starts its own copy of the built app against a pretend Kith ATS, so it
+needs no running app, no account and no sign-in, and saves `sourcing-*.png`)
+and the check itself, which you can leave alone. Its settings come from the environment or `.env`: `PORT`
 (the app's port, 5700; `pnpm dev` puts the server on it and the pages on the
 one after), `APP_URL` (the app's address, if it is somewhere else), `SHOTS`
 (the folder for the pictures: `shots`, under where you run it), `CHROME_PORT`

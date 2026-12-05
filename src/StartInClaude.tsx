@@ -6,6 +6,7 @@
 //   StartInClaude       the call-out itself, at the top of the first screen (src/pages/Jobs.tsx)
 //   VanillaTag          the small "Vanilla" tag beside the app's name, which brings the call-out back
 //   useStartInClaude    what the menu's "Build with Claude Code" entry calls to bring it back
+//   useCallOutShowing   true while the call-out is on screen, so nothing else large is put beside it
 //   startPrompt         the words "Copy prompt" copies
 //
 // It is yours to delete. Once the app has had its first real change, set
@@ -16,7 +17,7 @@
 // Hiding it is remembered in this browser only (localStorage) and asks the
 // server for nothing. The prompt holds nothing secret: the repository's name
 // from kith.config.json and this page's own address.
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { useNavigate } from "react-router";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { Badge } from "@epicbagel/saas-kit/primitives/badge";
@@ -25,6 +26,7 @@ import { CodeBlock } from "@epicbagel/saas-kit/primitives/code-block";
 import { CopyButton } from "@epicbagel/saas-kit/primitives/copy-button";
 import { FeatureEmptyState } from "@epicbagel/saas-kit/primitives/feature-empty-state";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
+import { useDismissed } from "@epicbagel/saas-kit/hooks/use-dismissed";
 import { config } from "./config";
 
 /** Where to open Claude Code in a browser, and where to read what it is and get the app. */
@@ -67,26 +69,26 @@ export function startPrompt({ repo, origin, live, kith }: PromptFacts) {
 }
 
 // ─── Hidden or shown, remembered in this browser ────────────────────────────
+// The kit's useDismissed keeps "1" under this name once the call-out is hidden.
 const KEY = "ats-start-in-claude";
-const listeners = new Set<() => void>();
-let hidden = (() => { try { return localStorage.getItem(KEY) === "hidden"; } catch { return false; } })();
+// This file used to keep "hidden" there itself. Carried over, so the call-out stays away for someone who hid it then.
+try { if (localStorage.getItem(KEY) === "hidden") localStorage.setItem(KEY, "1"); } catch { /* a browser that refuses storage */ }
 
-function setHidden(next: boolean) {
-  hidden = next;
-  // A browser that refuses storage (private windows do) still hides it until the page is reloaded.
-  try { if (next) localStorage.setItem(KEY, "hidden"); else localStorage.removeItem(KEY); } catch { /* not remembered */ }
-  listeners.forEach(listener => listener());
+/** True while the call-out is on the first screen: the app is still vanilla and this browser has not hidden it. */
+export function useCallOutShowing() {
+  const [dismissed] = useDismissed(KEY);
+  return config.vanilla && !dismissed;
 }
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 /** Brings the call-out back and goes to the first screen, where it sits. Null once the app is no longer vanilla. */
 export function useStartInClaude() {
   const navigate = useNavigate();
+  const [, , restore] = useDismissed(KEY);
   const open = useCallback(() => {
-    setHidden(false);
+    restore();
     navigate("/");
     window.scrollTo(0, 0);
-  }, [navigate]);
+  }, [navigate, restore]);
   return config.vanilla ? open : null;
 }
 
@@ -98,7 +100,7 @@ export function VanillaTag() {
 }
 
 export function StartInClaude() {
-  const isHidden = useSyncExternalStore(subscribe, () => hidden);
+  const [isHidden, hide] = useDismissed(KEY);
   const kith = useContext(SignsInWithKith);
   const [copyFailed, setCopyFailed] = useState(false);
   if (!config.vanilla || isHidden) return null;
@@ -118,7 +120,7 @@ export function StartInClaude() {
         <Stack gap="md" align="center" width="full">
           <Stack direction="horizontal" gap="sm" align="center" justify="center" wrap>
             <CopyButton variant="default" size="lg" text={prompt} label="Copy prompt" copiedLabel="Copied" resetAfter={4000} onCopied={ok => setCopyFailed(!ok)} />
-            <Button variant="ghost" onClick={() => setHidden(true)}>Got it, hide this</Button>
+            <Button variant="ghost" onClick={hide}>Got it, hide this</Button>
           </Stack>
           {/* A browser that will not copy for us: show the prompt, to copy by hand. */}
           {copyFailed ? <CodeBlock wrap className="text-left">{prompt}</CodeBlock> : null}

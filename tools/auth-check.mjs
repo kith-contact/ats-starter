@@ -289,6 +289,7 @@ async function run() {
     const me = await call(app, jar, "/api/session");
     check("GET /api/session reports the person's name and email", me.data.signedIn === true && me.data.mode === "oauth" && me.data.user?.name === "Ada Lovelace" && me.data.user?.email === "ada@example.com", JSON.stringify(me.data));
     check("and no token", !me.text.includes(accessToken) && !me.text.includes(refreshToken));
+    check("and where Kith ATS is (the API's address without its path), which a stranger is not told", me.data.kithAts === new URL(ats.endpoint).origin && !("kithAts" in nobody.data), `${me.data.kithAts} / ${JSON.stringify(nobody.data)}`);
     const answered = await gql(app, jar);
     check("a GraphQL call reaches Kith ATS with the person's bearer token", answered.status === 200 && answered.data.data.viewer.workspace.name === "Pretend Workspace" && ats.calls.at(-1).token === accessToken, `${answered.status} ${answered.text.slice(0, 200)}`);
     check("and without x-api-key", ats.calls.at(-1).apiKey === undefined, String(ats.calls.at(-1).apiKey));
@@ -465,6 +466,8 @@ async function run() {
     const passed = await call(keyed, keyJar, "/api/login", { method: "POST", body: { password: "correct horse battery" }, origin: null });
     const keyLine = keyJar.linesFor("ats_session").at(-1) || "";
     check("the right password signs in, with the same cookie as before", passed.status === 200 && passed.data.signedIn === true && /^ats_session=\d+\.[\w-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000$/.test(keyLine), keyLine);
+    const keyedSession = await call(keyed, keyJar, "/api/session");
+    check("GET /api/session then says where Kith ATS is, and did not before", keyedSession.data.kithAts === new URL(ats.endpoint).origin && !("kithAts" in keySession.data), JSON.stringify(keyedSession.data));
     const keyCalls = ats.calls.length;
     const keyAnswer = await gql(keyed, keyJar);
     check("a GraphQL call is sent with x-api-key and no bearer token", keyAnswer.status === 200 && ats.calls.length === keyCalls + 1 && ats.calls.at(-1).apiKey === "kith_test_key" && ats.calls.at(-1).token === undefined, JSON.stringify(ats.calls.at(-1)));

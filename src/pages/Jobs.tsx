@@ -19,7 +19,8 @@ import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
-import { StartInClaude } from "../StartInClaude";
+import { KithSourcing } from "../KithSourcing";
+import { StartInClaude, useCallOutShowing } from "../StartInClaude";
 import { KIND, stageLabel } from "../stages";
 
 interface Job {
@@ -50,6 +51,7 @@ export function JobsPage() {
   const { data: jobs, error, loading, reload } = useLoad(loadJobs, []);
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
+  const callOutShowing = useCallOutShowing();
 
   return (
     <PageShell width="wide" padding="relaxed">
@@ -58,6 +60,8 @@ export function JobsPage() {
       <PageHeader title="Open jobs" description="Each job you are working, who it is for and how its pipeline stands.">
         <Button size="sm" onClick={() => setAdding(true)}><Plus />New job</Button>
       </PageHeader>
+      {/* "Connect Kith Sourcing", while there are no jobs (small under the call-out above, so the screen has one large thing). Yours to delete (see src/KithSourcing.tsx). */}
+      <KithSourcing blank={jobs?.length === 0} compact={callOutShowing} />
       {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
       <ResourceList<Job>
         title="Open jobs"
