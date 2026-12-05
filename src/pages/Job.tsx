@@ -1,9 +1,11 @@
 // One job: who it is for, and its people three ways.
 //
 //   Review   the queue waiting for a Yes or No          src/pages/job/ReviewTab.tsx
+//   From calls  people a call suggests for the job      src/pages/job/FromCallsTab.tsx
 //   Screen   the people being worked, longlist to offer  src/pages/job/ScreenTab.tsx
 //   Placements  the people placed, and their terms       src/pages/placements/PlacementsList.tsx
 //   Board    everyone, a column for each stage           src/pages/job/BoardTab.tsx
+//   Documents   the files the brief was built from       src/pages/job/DocumentsTab.tsx
 //
 // This file reads the job and the people the open tab asks for, makes every
 // change to them (`work` below), and opens the person view over whichever tab
@@ -22,19 +24,24 @@ import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { gql, useLoad } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { KithSourcing } from "../KithSourcing";
-import { decidePlace, loadPlaces, movePlace, recordContact, type Place, type Teammate } from "../people/data";
+import { decidePlace, loadPlaces, movePlace, recordContact, type Person, type Place, type Teammate } from "../people/data";
 import { PersonDialog } from "../people/PersonDialog";
 import { TransferDialog } from "../people/TransferDialog";
 import type { Work } from "../people/work";
 import { stageLabel } from "../stages";
 import { BoardTab } from "./job/BoardTab";
 import { filterSchema, placesRequest, type Filters, type View, type Wave } from "./job/filters";
+import { DocumentsTab } from "./job/DocumentsTab";
+import { FromCallsTab } from "./job/FromCallsTab";
+import { JobActions } from "./job/JobActions";
+import { BRIEF_FIELDS, JobBrief } from "./job/JobBrief";
 import { ReviewTab } from "./job/ReviewTab";
 import { ScreenTab } from "./job/ScreenTab";
 import { PlacementsList } from "./placements/PlacementsList";
 
 interface Job {
-  id: string; title: string; location: string | null; client: Company | null;
+  id: string; title: string; location: string | null; status: string; client: (Company & { id: string }) | null;
+  briefRevision: number; companyName: string | null; description: string | null; salaryMin: number | null; salaryMax: number | null; mustHaves: string[]; niceToHaves: string[]; redFlags: string[];
   pipelineSummary: { total: number } | null;
   /** How many people are waiting for a Yes or No: the number on the Review tab. */
   toReview: { totalCount: number };
@@ -42,7 +49,7 @@ interface Job {
 }
 const JOB = `query Job($id: ID!) {
   job(id: $id) {
-    id title location client { name logoUrl }
+    id title location status client { id name logoUrl } ${BRIEF_FIELDS}
     pipelineSummary { total }
     toReview: candidates(first: 1, filter: { stages: [SOURCED, LONGLIST], isDecided: false }) { totalCount }
     tranches(first: 50) { edges { node { id ordinal name narrative } } }
@@ -67,12 +74,15 @@ export function JobPage() {
   const view: View = tab === "screen" || tab === "board" ? tab : "review";
   /** The Placements tab is a list of its own: it reads its own people, and the three views above are not shown. */
   const placements = tab === "placements";
+  const documents = tab === "docs";
+  const fromCalls = tab === "calls";
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<View, Filters>>({ review: {}, screen: {}, board: {} });
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<Place | null>(null);
   const [transferring, setTransferring] = useState<Place | null>(null);
+  const [openPerson, setOpenPerson] = useState<Person | null>(null); // someone opened who has no place on the job yet (From calls)
 
   const header = useLoad(() => loadJob(jobId), [jobId]);
   const sought = useSettled(search);
@@ -102,6 +112,13 @@ export function JobPage() {
     open: setOpen,
     move: (place, stage, reason) => change(`${place.candidate.name} was not moved to ${stageLabel(stage)}.`, () => movePlace(place.id, stage, { expectedVersion: place.version, reason })),
     decide: (place, decision, reason, contactedVia) => change(`Your ${decision === "YES" ? "Yes" : "No"} on ${place.candidate.name} did not save.`, () => decidePlace(place.id, decision, reason, contactedVia)),
+    rejectMany: async (places, reason) => {
+      setProblem(null);
+      const answers = await Promise.allSettled(places.map(place => decidePlace(place.id, "NO", reason)));
+      const failed = answers.filter(answer => answer.status === "rejected").length;
+      if (failed) setProblem(`${failed} of ${places.length} were not rejected. They are still in the queue: try them again.`);
+      await refresh();
+    },
     contact: (place, channel) => change(`The contact with ${place.candidate.name} was not recorded.`, () => recordContact(place.id, channel)),
     transfer: setTransferring,
     say: setProblem,
@@ -128,33 +145,39 @@ export function JobPage() {
         spacing="none"
       >
         {job?.client ? <JobClientBadge name={job.client.name} title={`Client: ${job.client.name}`} /> : null}
+        {job ? <JobActions job={job} onChanged={refresh} say={setProblem} /> : null}
       </PageHeader>
       {problem || header.error || notFound ? (
         <Alert variant="destructive"><AlertDescription>{problem || header.error || "This job is not in your Kith ATS account."}</AlertDescription></Alert>
       ) : null}
+      {/* The brief people are graded against, with its three lists to change in place (src/pages/job/JobBrief.tsx). */}
+      {job ? <JobBrief job={job} onChanged={refresh} say={setProblem} /> : null}
       {/* Kith Sourcing for this job: "Connect" while nobody is on it, then "Start a search" and how the search stands (see src/KithSourcing.tsx). */}
       {job ? <KithSourcing jobId={job.id} blank={job.pipelineSummary?.total === 0} /> : null}
       {notFound ? null : (
         <>
-          <PageTabs<View | "placements">
+          <PageTabs<View | "placements" | "docs" | "calls">
             ariaLabel="This job's people"
             layout="scroll" // four tabs do not fit a phone at equal widths
-            value={placements ? "placements" : view}
+            value={placements ? "placements" : documents ? "docs" : fromCalls ? "calls" : view}
             onValueChange={next => navigate(`/jobs/${jobId}/${next}`)}
             items={[
               { value: "review", label: "Review", badge: job?.toReview.totalCount ? <CountBadge value={job.toReview.totalCount} /> : undefined },
+              { value: "calls", label: "From calls" },
               { value: "screen", label: "Screen" },
               { value: "placements", label: "Placements" },
               { value: "board", label: "Board" },
+              { value: "docs", label: "Documents" },
             ]}
           />
-          {placements ? <PlacementsList jobId={jobId} /> : view === "review" ? (
+          {placements ? <PlacementsList jobId={jobId} /> : fromCalls ? <FromCallsTab jobId={jobId} onOpenPerson={setOpenPerson} onChanged={() => void refresh()} /> : documents ? <DocumentsTab jobId={jobId} onChanged={() => void header.reload()} /> : view === "review" ? (
             <ReviewTab {...tabProps} wave={header.data?.waves.find(wave => wave.id === filters.review.wave)} cleared={!!job?.pipelineSummary?.total && job.toReview.totalCount === 0} onGoToScreen={() => navigate(`/jobs/${jobId}/screen`)} />
           ) : view === "screen" ? <ScreenTab {...tabProps} /> : <BoardTab {...tabProps} />}
         </>
       )}
       {transferring ? <TransferDialog place={transferring} fromJobId={jobId} onDone={() => void refresh()} onClose={() => setTransferring(null)} /> : null}
       {open && job ? <PersonDialog candidate={open.candidate} job={job} onChanged={() => void refresh()} onClose={() => setOpen(null)} /> : null}
+      {openPerson && job ? <PersonDialog candidate={openPerson} job={job} onChanged={() => void refresh()} onClose={() => setOpenPerson(null)} /> : null}
     </PageShell>
   );
 }

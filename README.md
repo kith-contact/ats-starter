@@ -17,6 +17,9 @@ with its people three ways:
   out", "They've replied", …), how you contacted them, rule out and withdrew.
 - **Board**: everyone, a column for each stage, moved by a drag.
 
+A job also has its brief (with must-haves to change in place), its placements
+and its documents: drop a file and Kith ATS reads it into the brief.
+
 Open anyone to see why they were sourced, the decision and grade, notes (and
 leave one), tags, every job they are on, their documents and career, who on
 the team knows them and how to reach them.
@@ -27,6 +30,10 @@ contact" from a few typed words.
 
 **Placements** is everyone you have placed, with the start date, fee and
 owner of each.
+
+**Calls** is the inbox of call transcripts to match to a person (calls arrive
+from a call-notes service connected in Kith ATS). **Rules** shows your default
+screening rules and outreach tone, which are set in Kith ATS.
 
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.

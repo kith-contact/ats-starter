@@ -84,3 +84,16 @@ export async function updateSignal(signal: Signal, step: SignalStep) {
   else if (step === "dismissed") await gql(`mutation DismissSignal($input: DismissRelationshipSignalInput!) { dismissRelationshipSignal(input: $input) { relationshipSignal { id status } } }`, { input: { relationshipSignalId } });
   else await gql(`mutation ActOnSignal($input: MarkRelationshipSignalActedOnInput!) { markRelationshipSignalActedOn(input: $input) { relationshipSignal { id status } } }`, { input: { relationshipSignalId } });
 }
+
+// ─── ONE PERSON'S SIGNALS (the person view's Signals tab) ───────────────────
+export interface PersonSignal extends Signal { status: "OPEN" | "SNOOZED" | "ACTED" | "DISMISSED"; whatChanged: string; whyItMatters: string | null; recommendedAction: string | null; detectedAt: string }
+export const signalKind = (kind: string) => KIND_LABELS[kind] ?? kind.toLowerCase().replace(/_/g, " ");
+
+/** Every signal about a person, whatever was done with it, most urgent first. */
+export async function loadPersonSignals(candidateId: string) {
+  return (await gql<{ relationshipSignals: { edges: { node: PersonSignal }[] } }>(`query PersonSignals($id: ID!) {
+    relationshipSignals(filter: { candidateId: $id, statuses: [OPEN, SNOOZED, ACTED, DISMISSED] }, first: 200) {
+      edges { node { id kind status whatChanged whyItMatters recommendedAction actionLabel actionPath detectedAt candidate { id name } company { id name } evidence { tenureMonths currentTitle currentCompany roleTitles } } }
+    }
+  }`, { id: candidateId })).relationshipSignals.edges.map(edge => edge.node);
+}

@@ -1,7 +1,12 @@
 // A job's review queue: the people waiting for a Yes or No, newest first, each
 // a full card (src/people/ReviewCard.tsx). Yes sends someone on to the
-// longlist and the Screen list; No rules them out.
+// longlist and the Screen list; No rules them out. Tick several faces to rule
+// them out together, with one reason.
+import { useState } from "react";
 import { CheckCircle2, SearchX, Users } from "lucide-react";
+import { CandidateDecisionReasonDialog } from "@recruiteros/recruit-ui/recruit/candidate-decision-reason-dialog";
+import { BatchActionBar } from "@epicbagel/saas-kit/primitives/batch-action-bar";
+import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { CandidateCardList } from "@recruiteros/recruit-ui/recruit/candidate-card-list";
 import type { FilterDefinition } from "@epicbagel/saas-kit/lib/filter-types";
 import { Callout } from "@epicbagel/saas-kit/primitives/callout";
@@ -35,8 +40,32 @@ interface ReviewTabProps extends PeopleTabProps {
 }
 
 export function ReviewTab({ people, loading, error, reload, search, onSearchChange, filters, onFiltersChange, schema, work, wave, cleared, onGoToScreen }: ReviewTabProps) {
+  // ─── RULING SEVERAL OUT AT ONCE ────────────────────────────────────────────
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [rejecting, setRejecting] = useState(false);
+  const undecided = (people ?? []).filter(place => !place.decision);
+  const chosen = undecided.filter(place => ticked.includes(place.id));
+  const toggle = (id: string) => setTicked(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]));
+
   return (
     <Stack gap="sm">
+      {chosen.length ? (
+        <BatchActionBar selectedIds={chosen.map(place => place.id)} placement="sticky" totalItems={undecided.length} onSelectAll={() => setTicked(undecided.map(place => place.id))} onClearSelection={() => setTicked([])} clearSelectionLabel="Clear">
+          <Button size="sm" variant="destructive" onClick={() => setRejecting(true)}>Reject</Button>
+        </BatchActionBar>
+      ) : null}
+      <CandidateDecisionReasonDialog
+        open={rejecting}
+        title={`Reject ${chosen.length} ${chosen.length === 1 ? "candidate" : "candidates"}`}
+        suggestions={["Wrong job title", "Too senior", "Too junior", "Wrong industry", "Outside salary band", "Not a fit"]}
+        placeholder="e.g. Wrong job title — these are all ops roles, not AEs"
+        confirmLabel={`Reject ${chosen.length}`}
+        confirmTone="destructive"
+        reasonOptional
+        labels={{ suggestions: `Tap a reason (optional) — applied to all ${chosen.length}` }}
+        onSubmit={async reason => { await work.rejectMany(chosen, reason); setTicked([]); setRejecting(false); }}
+        onClose={() => setRejecting(false)}
+      />
       {wave ? (
         <Callout padding="compact">
           <Stack as="section" aria-label={waveLabel(wave)} gap="xs">
@@ -65,7 +94,7 @@ export function ReviewTab({ people, loading, error, reload, search, onSearchChan
         onFiltersChange={onFiltersChange}
         quickFilters={CHIPS.review}
         quickFiltersShowLabel={false}
-        renderItem={place => <ReviewCard place={place} mode="review" work={work} />}
+        renderItem={place => <ReviewCard place={place} mode="review" work={work} selection={{ selected: ticked.includes(place.id), onToggle: () => toggle(place.id) }} />}
         renderEmpty={() => isNarrowed(filters, search)
           ? <EmptyState variant="search" size="md" icon={SearchX} title="No candidates match this view" description="Clear the search or filters to see the whole review queue." />
           : cleared

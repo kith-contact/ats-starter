@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -26,6 +26,7 @@ import { TooltipProvider } from "@epicbagel/saas-kit/primitives/tooltip";
 import { gql, post, useLoad } from "./api";
 import { CompanyLogo } from "./CompanyLogo";
 import { config } from "./config";
+import { CallsPage } from "./pages/calls/Calls";
 import { ClientPage } from "./pages/clients/Client";
 import { ClientsPage } from "./pages/clients/Clients";
 import { PitchEditPage } from "./pages/clients/PitchEdit";
@@ -33,6 +34,7 @@ import { HAS_CLIENTS, JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
 import { PlacementsPage } from "./pages/placements/Placements";
 import { RolodexPage } from "./pages/rolodex/Rolodex";
+import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
 import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 
@@ -40,14 +42,16 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
  * Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own.
  * `show: false` leaves a screen out altogether: the Clients screens are for an agency with the "clients" module (kith.config.json).
  */
-const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean }[] = [
+const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean; /** "tools" puts it in the menu's second group. */ group?: "tools" }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
-  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen, placements or board
+  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), calls, screen, placements, board or docs
   { path: "/placements", page: PlacementsPage, label: "Placements", icon: Handshake },
   { path: "/candidates", page: RolodexPage, label: "Rolodex", icon: ContactRound },
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
   { path: "/clients/pitches/:pitchId/edit", page: PitchEditPage, show: HAS_CLIENTS },
   { path: "/clients/:companyId/:tab?", page: ClientPage, show: HAS_CLIENTS }, // tab: overview (when left out), contacts, jobs or pitches
+  { path: "/calls", page: CallsPage, label: "Calls", icon: PhoneCall, group: "tools" },
+  { path: "/rules", page: RulesPage, label: "Rules", icon: BookOpenCheck, group: "tools" },
 ];
 const SCREENS = ALL_SCREENS.filter(screen => screen.show !== false);
 
@@ -258,7 +262,7 @@ function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?
           <SidebarGroupLabel>Recruitment</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {SCREENS.filter(screen => screen.label).map(screen => (
+              {SCREENS.filter(screen => screen.label && !screen.group).map(screen => (
                 <SidebarMenuItem key={screen.path}>
                   <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
                     <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
@@ -271,18 +275,28 @@ function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-        {startInClaude ? (
-          <SidebarGroup separated>
-            <SidebarGroupLabel>Tools</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
+        <SidebarGroup separated>
+          <SidebarGroupLabel>Tools</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {SCREENS.filter(screen => screen.label && screen.group === "tools").map(screen => (
+                <SidebarMenuItem key={screen.path}>
+                  <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
+                    <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
+                      {screen.icon ? <Icon icon={screen.icon} size="lg" /> : null}
+                      <span>{screen.label}</span>
+                    </NavLink>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+              {startInClaude ? (
                 <SidebarMenuItem>
                   <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { startInClaude(); setOpenMobile(false); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
                 </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ) : null}
+              ) : null}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
       {/* The foot holds who is signed in (on a phone), Sign out (with a password) and the control that folds the menu (on a desktop). */}
       {!isMobile || person || canSignOut ? <SidebarSeparator /> : null}

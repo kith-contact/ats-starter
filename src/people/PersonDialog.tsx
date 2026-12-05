@@ -4,13 +4,16 @@
 //   Detail        why they are on this job, the decision and grade, notes, tags and every job they are on   person/DetailTab.tsx
 //   Career        documents, where they have worked, and the facts on record                                person/CareerTab.tsx
 //   Contact       who owns them and knows them, how to reach them, and how they have been contacted         person/ContactTab.tsx
-//   the foot      Yes and No, while nobody has decided on them for this job
+//   Suggested roles, Signals, Outreach, Calls, Audit   one file each in person/
+//   the foot      Yes and No, while nobody has decided on them for this job; after that, the stage
 //
 // It opens with what the card already held and reads the rest from Kith ATS.
 // Every change is saved there, read back, and passed on to the job screen
 // behind (`onChanged`) so its lists follow.
 import { useState } from "react";
-import { Archive, ArchiveRestore, Check } from "lucide-react";
+import { Archive, ArchiveRestore, Check, Share2 } from "lucide-react";
+import { CandidateIconAction } from "@recruiteros/recruit-ui/recruit/candidate-header-actions";
+import { CandidateStageSelect } from "@recruiteros/recruit-ui/recruit/candidate-stage-select";
 import { CandidateActionMenu, CandidateDetailHeader, CandidateDetailTabs } from "@recruiteros/recruit-ui/recruit/candidate-detail-layout";
 import { CandidateProfileDialog } from "@recruiteros/recruit-ui/recruit/candidate-profile-dialog";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
@@ -21,17 +24,28 @@ import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { PersonAvatar } from "@epicbagel/saas-kit/primitives/person-avatar";
 import { useLoad } from "../api";
+import { HAS_CLIENTS } from "../pages/Jobs";
+import { STAGE_OPTIONS, type Stage } from "../stages";
 import { When } from "../When";
 import { CurrentCompany } from "./CurrentCompany";
-import { decidePlace, loadProfile, setArchived, setAvailability, type Availability, type OpenJob, type Person, type PlaceOnJob, type Profile } from "./data";
+import { decidePlace, loadProfile, movePlace, setArchived, setAvailability, type Availability, type OpenJob, type Person, type PlaceOnJob, type Profile } from "./data";
 import { DecisionButtons } from "./Decide";
 import { Favourite } from "./Favourite";
 import { LinkedIn } from "./LinkedIn";
 import { CareerTab } from "./person/CareerTab";
 import { ContactTab } from "./person/ContactTab";
+import { AuditTab } from "./person/AuditTab";
+import { CallsTab } from "./person/CallsTab";
 import { DetailTab } from "./person/DetailTab";
+import { OutreachTab } from "./person/OutreachTab";
+import { RolesTab } from "./person/RolesTab";
+import { SignalsTab } from "./person/SignalsTab";
+import { ShareDialog } from "./ShareDialog";
 
-const TABS = [{ value: "detail", label: "Detail" }, { value: "career", label: "Career" }, { value: "contact", label: "Contact" }] as const;
+const TABS = [
+  { value: "detail", label: "Detail" }, { value: "roles", label: "Suggested roles" }, { value: "signals", label: "Signals" }, { value: "career", label: "Career" },
+  { value: "contact", label: "Contact" }, { value: "outreach", label: "Outreach" }, { value: "calls", label: "Calls" }, { value: "audit", label: "Audit" },
+] as const;
 
 /** Runs a change, reads the person again and tells the job screen. On failure it says why at the top of the dialog and rejects. */
 export type Change = (what: string, save: () => Promise<unknown>) => Promise<void>;
@@ -76,6 +90,7 @@ const VERIFIED_BY = { LINKEDIN: " by LinkedIn", MANUAL: " manually", PROVIDER: "
 export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialogProps) {
   const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("detail");
   const [problem, setProblem] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const profile = useLoad(() => loadProfile(candidate.id), [candidate.id]);
   const person = profile.data?.person;
   const shown = person ?? candidate;
@@ -117,6 +132,8 @@ export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialo
               <>
                 <Favourite candidateId={shown.id} favouritedAt={shown.favouritedAt} idleTone="inherit" onChanged={onChanged} />
                 <LinkedIn name={shown.name} url={shown.linkedinUrl} />
+                {/* Showing someone to a client is for an agency with the "clients" module (kith.config.json). */}
+                {HAS_CLIENTS ? <CandidateIconAction icon={Share2} title="Share profile" onClick={() => setSharing(true)} /> : null}
                 {person ? (
                   <CandidateActionMenu items={[person.isArchived
                     ? { id: "restore", label: "Unarchive candidate", icon: ArchiveRestore, tone: "warning", onSelect: () => void change(`${person.name} was not unarchived.`, () => setArchived(person.id, false)).catch(() => null) }
@@ -147,14 +164,22 @@ export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialo
           signals={here.signals}
           onDecide={(decision, reason, alsoContacted) => decidePlace(here.id, decision, reason, alsoContacted ? "LINKEDIN" : undefined).then(() => { onChanged(); onClose(); })}
         />
+      ) : here ? (
+        <CandidateStageSelect<Stage> value={here.stage} options={STAGE_OPTIONS} title="Move stage" onChange={stage => void change(`${shown.name} was not moved.`, () => movePlace(here.id, stage)).catch(() => null)} />
       ) : undefined}
       footerLayout="fill"
     >
       {problem || profile.error ? <Alert variant="destructive"><AlertDescription>{problem || profile.error}</AlertDescription></Alert> : null}
       {!tabProps ? (profile.loading ? <Loading /> : null)
         : tab === "detail" ? <DetailTab {...tabProps} />
+        : tab === "roles" ? <RolesTab {...tabProps} />
+        : tab === "signals" ? <SignalsTab {...tabProps} />
         : tab === "career" ? <CareerTab {...tabProps} />
-        : <ContactTab {...tabProps} />}
+        : tab === "contact" ? <ContactTab {...tabProps} />
+        : tab === "outreach" ? <OutreachTab {...tabProps} />
+        : tab === "calls" ? <CallsTab {...tabProps} onOpenRoles={() => setTab("roles")} />
+        : <AuditTab {...tabProps} />}
+      {sharing ? <ShareDialog person={shown} jobId={here ? job?.id : undefined} reason={here?.decision === "YES" ? here.decisionReason ?? undefined : undefined} onShared={() => void profile.reload()} onClose={() => setSharing(false)} /> : null}
     </CandidateProfileDialog>
   );
 }

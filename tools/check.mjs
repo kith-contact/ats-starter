@@ -54,6 +54,9 @@ const SCREENS = [
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
   { name: "placements", path: "/placements", ready: PLACEMENT_LIST, also: placements },
   { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
+  { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
+  { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
+  { name: "rules", path: "/rules", ready: "[data-slot=empty-state], [role=tablist]", also: rules },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
   // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
   ...(CLIENTS ? [
@@ -67,6 +70,37 @@ const SCREENS = [
     { name: "pitch-edit", path: ({ pitch }) => pitch && `/clients/pitches/${pitch.id}/edit`, ready: "#role-title", also: pitchEdit },
   ] : []),
 ];
+
+// Calls and Rules (src/pages/calls/, src/pages/rules/). With `--people`: a call in the inbox is dismissed, the matched
+// calls are shown, a suggestion from a call is dismissed on the job, and the Rules screen is checked to offer no way to save.
+async function calls({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Dismiss", "button");
+  if ((await sentBy(page, world, "DismissCall")).unmatchedCallId !== "uc_1") throw new Error("Dismissing a call did not name the call pressed.");
+  await page.click("Matched", "button, [role=tab]");
+  await page.waitForText("Link another person");
+  await shot("calls-matched", { full: false });
+  console.log("dismissed a call from the inbox and opened the matched calls, and the pretend Kith ATS agrees");
+}
+async function fromCalls({ page, phone, world, job }) {
+  if (!world || phone) return;
+  await page.click("Dismiss", "[data-slot=candidate-review-card] button");
+  const dismissed = await sentBy(page, world, "DismissCallSuggestion");
+  if (dismissed.jobId !== job.id || dismissed.candidateId !== "c_20" || dismissed.callId !== "call_2") throw new Error(`The suggestion was not dismissed as pressed: ${JSON.stringify(dismissed)}.`);
+  await page.click("Dismissed", "button");
+  await page.click("Restore", "button");
+  await sentBy(page, world, "ReopenCallSuggestion");
+  console.log("dismissed a suggestion from a call and restored it, and the pretend Kith ATS agrees");
+}
+async function rules({ page, shot, world }) {
+  if (!world) return;
+  const offered = await page.evaluate(`[...document.querySelectorAll("main button, main input, main textarea, [data-slot=sidebar-inset] textarea, [data-slot=sidebar-inset] input")].map(e => e.innerText || e.tagName).filter(text => /save|add|remove|INPUT|TEXTAREA/i.test(text))`);
+  if (offered.length) throw new Error(`The Rules screen offers a change it cannot save: ${JSON.stringify(offered)}.`);
+  const link = await page.evaluate(`[...document.querySelectorAll("a")].find(a => a.innerText.includes("Edit rules in Kith ATS"))?.getAttribute("href") ?? null`);
+  if (!link?.endsWith("/rules")) throw new Error(`"Edit rules in Kith ATS" opens ${link}.`);
+  await page.click("Outreach tone", "[role=tab]");
+  await shot("rules-tone", { full: false });
+}
 
 // Placements (src/pages/placements/). With `--people` it opens the placement with no terms yet, fills some in and saves.
 async function placements({ page, shot, phone, world }) {
@@ -239,10 +273,102 @@ async function boardAndPerson({ page, shot, phone }) {
   await page.click("", "[data-slot=candidate-pipeline-card]");
   await page.waitFor(`document.querySelectorAll("[role=dialog] [role=tab]").length && document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`); // the person, read
   await shot("person", { full: false });
-  for (const tab of ["Career", "Contact"]) { // the person's other tabs
+  for (const tab of ["Suggested roles", "Signals", "Career", "Contact", "Outreach", "Calls", "Audit"]) { // the person's other tabs
     await page.click(tab, "[role=dialog] [role=tab]");
-    await shot(`person-${tab.toLowerCase()}`, { full: false });
+    await page.sleep(700); // the tab's own read
+    await shot(`person-${tab.toLowerCase().replace(" ", "-")}`, { full: false });
   }
+}
+
+// `--people` only: the person with something in every tab (opened from the Review list), and each tab's action pressed once.
+async function personTabs({ page, shot, job }, world) {
+  const tab = name => page.click(name, "[role=dialog] [role=tab]");
+  await page.goto(`${base}/jobs/${job.id}/board`);
+  await page.click("Alexandra Whitfield-Montgomery", "[data-slot=candidate-pipeline-card]");
+  await page.waitFor(`document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`);
+  await tab("Suggested roles");
+  await page.waitForText("she wants to run a team");
+  await shot("person-rich-roles", { full: false });
+  await tab("Signals");
+  await page.waitForText("People often start to look around");
+  await shot("person-rich-signals", { full: false });
+  await tab("Outreach");
+  await page.click("Draft", "[role=dialog] button");
+  await sentBy(page, world, "DraftOutreach");
+  await page.waitFor(`document.querySelector("[role=dialog]").innerText.includes("Worth a short call?") || [...document.querySelectorAll("[role=dialog] textarea")].some(box => box.value.includes("Worth a short call?"))`);
+  await shot("person-rich-outreach", { full: false });
+  await tab("Calls");
+  await page.waitForText("Intro call");
+  await shot("person-rich-calls", { full: false });
+  await tab("Audit");
+  await page.waitForText("Approved");
+  await shot("person-rich-audit", { full: false });
+  if (CLIENTS) {
+    await page.click("Share profile", "[role=dialog] button");
+    await page.waitForText("Share Alexandra Whitfield-Montgomery");
+    await shot("person-share", { full: false });
+    await page.click("Create", "[role=dialog] button");
+    const shared = await sentBy(page, world, "CreateShare");
+    if (shared.candidateId !== "c_3" || shared.jobId !== job.id || shared.isAnonymised !== false) throw new Error(`The profile link was not made as chosen: ${JSON.stringify(shared)}.`);
+  }
+  console.log("opened each of a person's tabs, drafted outreach and made a profile link, and the pretend Kith ATS agrees");
+}
+
+// `--people` only: the job's own actions (rename, a must-have added to the brief) and two people ruled out together.
+async function jobLeftovers({ page, shot, job }, world) {
+  await page.goto(`${base}/jobs/${job.id}`);
+  await page.waitFor(`document.querySelector("[data-slot=candidate-review-card]")`);
+  await page.click("Actions", "button");
+  await page.click("Rename", "[role=menuitem]");
+  await page.type("#rename-job", " (London)");
+  await page.click("Save", "button[type=submit]");
+  const renamed = await sentBy(page, world, "RenameJob");
+  if (!renamed.title.endsWith("(London)") || renamed.baseRevision !== 1) throw new Error(`The job was not renamed as typed: ${JSON.stringify(renamed)}.`);
+  await page.click("Actions", "button");
+  await page.click("Change client", "[role=menuitem]");
+  await page.waitFor(`document.querySelector("#job-client-pick") && document.querySelector("#job-client-pick").options.length > 1`);
+  await page.select("#job-client-pick", "co_11");
+  await page.click("Change client", "button[type=submit]");
+  const client = await sentBy(page, world, "SetJobClient");
+  if (client.companyId !== "co_11" || client.replacingClientId !== "co_10") throw new Error(`The client was not changed as picked: ${JSON.stringify(client)}.`);
+  // Two faces ticked, then one reason for both.
+  for (const name of ["Tom Okafor", "Alexandra Whitfield-Montgomery"]) await page.click(`Select ${name}`, "button");
+  await shot("job-review-batch", { full: false });
+  await page.click("Reject", "button");
+  await page.sleep(400);
+  await shot("job-review-batch-reason", { full: false });
+  await page.type("[role=dialog] textarea", "Too junior");
+  await page.click("Reject 2");
+  await sentBy(page, world, "Decide");
+  const rejected = world.sent.filter(sent => sent.name === "Decide").slice(-2);
+  if (rejected.length !== 2 || rejected.some(sent => sent.input.decision !== "NO" || sent.input.reason !== "Too junior")) throw new Error(`The two were not rejected together: ${JSON.stringify(rejected)}.`);
+  console.log("renamed the job, changed its client and rejected two people together, and the pretend Kith ATS agrees");
+}
+
+// `--people` only: a file dropped on a job's Documents tab and one on a person, through the built app, its page rules
+// and POST /api/upload, to the pretend storage. (Sign-in, the refusals and what goes on the wire are `pnpm check:auth`'s.)
+async function files({ page, shot, job }, { world, ats }) {
+  /** Gives the first file picker on screen a file, as choosing one would. */
+  const choose = (within, name, type, words) => page.evaluate(`(() => { const input = document.querySelector(${JSON.stringify(`${within} input[type=file]`)}); const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(words)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} })); input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await page.goto(`${base}/jobs/${job.id}/docs`);
+  await page.waitForText("Senior AE job spec.pdf");
+  await choose("", "Client call notes.txt", "text/plain", "They want someone who has sold to retailers.");
+  const added = await sentBy(page, world, "AddJobDocument");
+  const stored = ats.stored.at(-1);
+  if (added.uploadKey !== "uploads/Client call notes.txt" || added.kind !== "INFO" || added.jobId !== job.id || stored?.bytes.toString() !== "They want someone who has sold to retailers." || stored.headers["content-type"] !== "text/plain" || stored.headers.cookie || stored.headers["x-api-key"]) throw new Error(`The job document did not arrive as dropped: ${JSON.stringify(added)} ${JSON.stringify(stored?.headers)}`);
+  await page.waitForText("Client call notes.txt");
+  await shot("job-documents", { full: false });
+  await page.goto(`${base}/jobs/${job.id}/board`);
+  await page.click("Alexandra Whitfield-Montgomery", "[data-slot=candidate-pipeline-card]");
+  await page.waitFor(`document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`);
+  await page.click("Career", "[role=dialog] [role=tab]");
+  await page.waitFor(`document.querySelector("[role=dialog] input[type=file]")`);
+  await choose("[role=dialog]", "Reference.md", "text/markdown", "# A reference");
+  const attached = await sentBy(page, world, "AttachDocument");
+  if (attached.candidateId !== "c_3" || attached.uploadKey !== "uploads/Reference.md" || attached.mimeType !== "text/markdown") throw new Error(`The person's document did not arrive as dropped: ${JSON.stringify(attached)}`);
+  await page.waitForText("Reference.md");
+  await shot("person-documents", { full: false });
+  console.log("dropped a document on a job and one on a person, and the pretend storage and Kith ATS agree");
 }
 
 // ─── 2. THE WRITES ──────────────────────────────────────────────────────────
@@ -482,8 +608,9 @@ if (process.argv.includes("--people")) {
   const world = pretendWorkspace({ withPeople: true });
   const ats = await fakeAts({ apiKey: "pretend_key" });
   ats.answer = world.answer;
+  world.storage = `${new URL(ats.endpoint).origin}/storage`; // a file's bytes go to the pretend Kith ATS, which keeps them in `stored`
   const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1" });
-  pretend = { world, stop: () => Promise.all([app.stop(), ats.close()]) };
+  pretend = { world, ats, stop: () => Promise.all([app.stop(), ats.close()]) };
   base = app.url;
 }
 
@@ -532,7 +659,10 @@ else for (const size of SIZES) {
       await shot("menu", { full: false });
     } else {
       for (const [flag, write] of Object.entries(WRITES)) if (process.argv.includes(flag)) await write({ page, shot, ...people });
+      if (pretend) await personTabs({ page, shot, ...people }, pretend.world);
       if (pretend) await decide({ page, shot, ...people }, pretend.world);
+      if (pretend) await jobLeftovers({ page, shot, ...people }, pretend.world);
+      if (pretend) await files({ page, shot, ...people }, pretend);
     }
   } catch (error) {
     failures.push(`${size.name}: ${error.message}`);

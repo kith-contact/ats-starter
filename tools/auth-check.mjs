@@ -125,12 +125,27 @@ export async function fakeIssuer({ clientId, clientSecret, redirectUris }) {
 // Takes a GraphQL POST with a token the pretend sign-in service issued, or
 // with `apiKey`. `status` forces an answer (403: not a member). `rejected`
 // holds tokens it no longer takes. `answer` is what a good request gets back.
+//
+// It also stands in for file storage: a `createUploadUrl` call is answered with
+// an address on this same server, and a PUT there is kept in `stored`, with
+// the headers it came with, so a check can see exactly what the app sent.
 export async function fakeAts({ issuer, apiKey = "" }) {
-  const ats = { calls: [], status: null, rejected: new Set(), answer: () => ({ data: { viewer: { workspace: { name: "Pretend Workspace" } } } }) };
+  const ats = {
+    calls: [], status: null, rejected: new Set(), stored: [],
+    answer: (query, variables) => (query.includes("createUploadUrl")
+      ? { data: { createUploadUrl: { key: `uploads/${variables.input.filename}`, uploadUrl: `${ats.url}/storage/${encodeURIComponent(variables.input.filename)}?signed=1` } } }
+      : { data: { viewer: { workspace: { name: "Pretend Workspace" } } } }),
+  };
   const server = await listen(async (req, res) => {
+    if (req.method === "PUT") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      ats.stored.push({ path: req.url, headers: req.headers, bytes: Buffer.concat(chunks) });
+      return json(res, 200, {});
+    }
     const { query, variables } = JSON.parse((await bodyOf(req)) || "{}");
     const [, token] = /^Bearer (.+)$/.exec(req.headers.authorization || "") || [];
-    ats.calls.push({ token, apiKey: req.headers["x-api-key"], query });
+    ats.calls.push({ token, apiKey: req.headers["x-api-key"], query, variables });
     if (ats.status) return json(res, ats.status, { error: `Forced ${ats.status}` });
     const known = token ? issuer?.accessTokens.has(token) && !ats.rejected.has(token) : !!apiKey && req.headers["x-api-key"] === apiKey;
     if (!known) return json(res, 401, { error: "Invalid API key" });
@@ -199,6 +214,14 @@ async function call(app, jar, path, { method = "GET", body, headers = {}, origin
   return { status: response.status, location: response.headers.get("location"), data, text, code: data?.errors?.[0]?.extensions?.code };
 }
 const gql = (app, jar, query = "{ viewer { workspace { name } } }", options) => call(app, jar, "/api/graphql", { method: "POST", body: { query }, ...options });
+
+/** A file sent to POST /api/upload, as a page of the app would send it: the bytes as the body, their type as the content type. */
+async function upload(app, jar, asked, { type = "application/pdf", bytes = Buffer.from("%PDF-1.4 a pretend CV"), origin = app.url } = {}) {
+  const response = await fetch(`${app.url}/api/upload?${asked}`, { method: "POST", headers: { ...(jar?.header() ? { cookie: jar.header() } : {}), "content-type": type, ...(origin ? { origin } : {}) }, body: bytes });
+  jar?.take(response);
+  const data = await response.json().catch(() => null);
+  return { status: response.status, data, code: data?.errors?.[0]?.extensions?.code };
+}
 
 /** Signs in as a browser would: to the app, to the sign-in service, and back. Returns each step. */
 async function signIn(app, jar, { returnTo, headers } = {}) {
@@ -425,6 +448,30 @@ async function run() {
       check(`return=${returnTo} goes to ${expected}`, finish.status === 302 && finish.location === expected, String(finish.location));
     }
 
+    section("Files (POST /api/upload), signed in with Kith");
+    {
+      const fileJar = new Jar();
+      await signIn(app, fileJar);
+      const cv = "purpose=CV&filename=cv.pdf";
+      check("signed out, a file is refused", (await upload(app, new Jar(), cv)).code === "APP_SIGNED_OUT" && ats.stored.length === 0);
+      check("a file from another site's page is refused", (await upload(app, fileJar, cv, { origin: "https://elsewhere.example" })).code === "APP_NOT_ALLOWED" && (await upload(app, fileJar, cv, { origin: null })).code === "APP_NOT_ALLOWED" && ats.stored.length === 0);
+      check("a purpose that is not on the list is refused", (await upload(app, fileJar, "purpose=PROSPECT_VIDEO&filename=cv.pdf")).code === "APP_BAD_REQUEST" && (await upload(app, fileJar, "filename=cv.pdf")).code === "APP_BAD_REQUEST");
+      check("a kind of file that is not on the list is refused", (await upload(app, fileJar, "purpose=CV&filename=run.sh", { type: "application/x-sh" })).code === "APP_FILE_TYPE" && (await upload(app, fileJar, cv, { type: "application/json" })).code === "APP_FILE_TYPE");
+      check("a file over 15 MB is refused", (await upload(app, fileJar, cv, { bytes: Buffer.alloc(15_000_001) })).code === "APP_FILE_TOO_LARGE" && ats.stored.length === 0);
+      const sent = await upload(app, fileJar, "purpose=CANDIDATE_DOCUMENT&ownerId=c_1&filename=cv.pdf&uploadUrl=https%3A%2F%2Felsewhere.example%2Fput");
+      const asked = ats.calls.at(-1);
+      const put = ats.stored.at(-1);
+      check("a good file is stored and its key answered", sent.status === 200 && sent.data.key === "uploads/cv.pdf" && sent.data.mimeType === "application/pdf" && put?.bytes.toString() === "%PDF-1.4 a pretend CV", JSON.stringify(sent.data));
+      check("Kith ATS is asked where it goes as the person, with what was said and nothing more", !!asked.token && asked.apiKey === undefined && JSON.stringify(asked.variables.input) === JSON.stringify({ purpose: "CANDIDATE_DOCUMENT", filename: "cv.pdf", mimeType: "application/pdf", ownerId: "c_1" }), JSON.stringify(asked.variables));
+      check("the bytes go only where Kith ATS said, with their type and no token, key or cookie", put?.path === "/storage/cv.pdf?signed=1" && put.headers["content-type"] === "application/pdf" && !put.headers.authorization && !put.headers.cookie && !put.headers["x-api-key"], JSON.stringify(put?.headers));
+      const answer = ats.answer;
+      ats.answer = () => ({ data: { createUploadUrl: { key: "k", uploadUrl: "ftp://elsewhere.example/put" } } });
+      check("an address that is not https is not sent to", (await upload(app, fileJar, cv)).code === "APP_UPLOAD_REFUSED");
+      ats.answer = () => ({ data: null, errors: [{ message: "File storage is not configured.", extensions: { code: "NOT_CONFIGURED" } }] });
+      check("a refusal from Kith ATS is said in plain words", (await upload(app, fileJar, cv)).code === "APP_UPLOAD_REFUSED");
+      ats.answer = answer;
+    }
+
     section("What the app wrote to its log");
     const secrets = [clientSecret, sessionSecret, ...issuer.accessTokens, ...issuer.refreshTokens, ...issuer.revoked, ...issuer.tokenCalls.map(c => c.refreshToken).filter(Boolean)];
     check("no token, code or secret", !secrets.some(secret => app.log.includes(secret.slice(0, 20))) && !/code_[\w-]{8}/.test(app.log), app.log.slice(0, 400));
@@ -472,6 +519,10 @@ async function run() {
     const keyAnswer = await gql(keyed, keyJar);
     check("a GraphQL call is sent with x-api-key and no bearer token", keyAnswer.status === 200 && ats.calls.length === keyCalls + 1 && ats.calls.at(-1).apiKey === "kith_test_key" && ats.calls.at(-1).token === undefined, JSON.stringify(ats.calls.at(-1)));
     check("createApiKey is refused", (await gql(keyed, keyJar, "mutation { createApiKey { key } }")).code === "APP_NOT_ALLOWED");
+    const keyStored = ats.stored.length;
+    const keyFile = await upload(keyed, keyJar, "purpose=JOB_DOCUMENT&ownerId=job_1&filename=brief.txt", { type: "text/plain; charset=utf-8", bytes: Buffer.from("A brief.") });
+    check("a file is stored with the key asking where, and no key on the file itself", keyFile.status === 200 && ats.stored.length === keyStored + 1 && ats.calls.at(-1).apiKey === "kith_test_key" && !ats.stored.at(-1).headers["x-api-key"] && ats.stored.at(-1).headers["content-type"] === "text/plain", JSON.stringify(keyFile));
+    check("without the password a file is refused", (await upload(keyed, new Jar(), "purpose=CV&filename=cv.pdf")).code === "APP_SIGNED_OUT");
     ats.status = 403;
     check("a refused key is still APP_KEY_REFUSED", (await gql(keyed, keyJar)).code === "APP_KEY_REFUSED");
     ats.status = null;

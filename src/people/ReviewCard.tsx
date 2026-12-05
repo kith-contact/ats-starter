@@ -12,6 +12,7 @@ import { CandidateHeaderActions, CandidateIconAction } from "@recruiteros/recrui
 import { CandidateQuote } from "@recruiteros/recruit-ui/recruit/candidate-quote";
 import { CandidateReviewActionRow } from "@recruiteros/recruit-ui/recruit/candidate-review-action-row";
 import { CandidateReviewCard, type CandidateReviewFact } from "@recruiteros/recruit-ui/recruit/candidate-review-card";
+import { CandidateSelectableAvatar } from "@recruiteros/recruit-ui/recruit/candidate-selectable-avatar";
 import { CandidateStageActions } from "@recruiteros/recruit-ui/recruit/candidate-stage-actions";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { Image } from "@epicbagel/saas-kit/primitives/image";
@@ -43,9 +44,11 @@ interface ReviewCardProps {
   /** "review": Yes and No. "screen": the next step, contact, rule out and withdrew. */
   mode: "review" | "screen";
   work: Work;
+  /** In the Review list, while nobody has decided on them: their face is a tick box, to rule several people out at once. */
+  selection?: { selected: boolean; onToggle: () => void };
 }
 
-export function ReviewCard({ place, mode, work }: ReviewCardProps) {
+export function ReviewCard({ place, mode, work, selection }: ReviewCardProps) {
   const person = place.candidate;
   const decided = !!place.decision;
   const reason = why(place);
@@ -76,7 +79,9 @@ export function ReviewCard({ place, mode, work }: ReviewCardProps) {
   return (
     <CandidateReviewCard
       name={person.name}
-      avatar={<PersonAvatar name={person.name} photoUrl={person.photoUrl} size={48} />}
+      avatar={selection && !place.decision
+        ? <CandidateSelectableAvatar selected={selection.selected} onToggle={selection.onToggle} label={`Select ${person.name}`}><PersonAvatar name={person.name} photoUrl={person.photoUrl} size={48} /></CandidateSelectableAvatar>
+        : <PersonAvatar name={person.name} photoUrl={person.photoUrl} size={48} />}
       // Their own banner, or (left undefined) the stock one, so every card in the list is the same height.
       cover={person.bannerUrl ? <Image src={person.bannerUrl} alt="" width="full" fit="cover" loading="lazy" /> : undefined}
       coverSize="compact"
