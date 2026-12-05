@@ -25,7 +25,7 @@ import { StartInClaude, useCallOutShowing } from "../StartInClaude";
 import { KIND } from "../stages";
 import { When } from "../When";
 
-interface Job {
+export interface Job {
   id: string;
   title: string;
   location: string | null;
@@ -95,7 +95,7 @@ export function JobsPage() {
 }
 
 /** One job at a glance. Every card has the same rows, so a page of them lines up. */
-function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
+export function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
   // The API lists only the stages with someone in them.
   const count = (stages: (stage: string) => boolean) => (job.pipelineSummary?.stages ?? []).filter(s => stages(s.stage)).reduce((sum, s) => sum + s.count, 0);
   const waiting = count(stage => stage === "SOURCED");
@@ -135,15 +135,15 @@ const CREATE_JOB = `mutation CreateJob($input: CreateJobInput!) { createJob(inpu
 const EDIT_BRIEF = `mutation EditBrief($input: EditJobBriefInput!) { editJobBrief(input: $input) { job { id briefRevision } } }`;
 
 /** A job has a client when this is an agency's app and it has the "clients" module (both in kith.config.json). */
-const HAS_CLIENTS = KIND === "agency" && hasModule("clients");
+export const HAS_CLIENTS = KIND === "agency" && hasModule("clients");
 
 const loadClients = async () => (HAS_CLIENTS ? (await allPages<ClientOption>(async after => (await gql<{ companies: Connection<ClientOption> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
 
 /** The pattern for a form: fields in state, one `save` that writes and throws on failure, and FormDialog round it. */
-function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (jobId: string) => void }) {
-  const clients = useLoad(loadClients, []);
+export function NewJobDialog({ onClose, onCreated, client }: { onClose: () => void; onCreated: (jobId: string) => void; /** The client the job is for, when it is opened from that client's screen: the picker is left out. */ client?: { id: string; name: string } }) {
+  const clients = useLoad(() => (client ? Promise.resolve([]) : loadClients()), []);
   const [title, setTitle] = useState("");
-  const [companyId, setCompanyId] = useState("");
+  const [companyId, setCompanyId] = useState(client?.id ?? "");
   const [location, setLocation] = useState("");
   const [description, setDescription] = useState("");
   const created = useRef<NewJob | null>(null);
@@ -163,11 +163,11 @@ function NewJobDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const close = () => (created.current ? onCreated(created.current.id) : onClose());
 
   return (
-    <FormDialog title="New job" description="It opens straight away, ready for people to be added." submitLabel="Open job" canSubmit={!!title.trim()} onSubmit={save} onClose={close}>
+    <FormDialog title={client ? `Create a job for ${client.name}` : "New job"} description="It opens straight away, ready for people to be added." submitLabel="Open job" canSubmit={!!title.trim()} onSubmit={save} onClose={close}>
       <FormField label="Job title" htmlFor="job-title">
         <Input id="job-title" required autoFocus value={title} onChange={event => setTitle(event.target.value)} placeholder="Head of Sales" />
       </FormField>
-      {HAS_CLIENTS ? (
+      {HAS_CLIENTS && !client ? (
         <FormField label="Client" htmlFor="job-client" description="Your clients and leads. Leave it empty if you do not know yet.">
           <NativeSelect id="job-client" value={companyId} onChange={event => setCompanyId(event.target.value)} options={[{ value: "", label: clients.loading ? "Loading…" : "No client yet" }, ...(clients.data ?? []).map(c => ({ value: c.id, label: c.name }))]} />
         </FormField>

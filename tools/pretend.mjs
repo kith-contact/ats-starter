@@ -1,6 +1,6 @@
 // A pretend Kith ATS workspace, for tools/check.mjs: one job and, when asked
 // for, people on it shaped like a real workspace's, more people on no job (the
-// Rolodex) and signals about some of them. It answers this app's own
+// Rolodex), signals about some of them, and clients with contacts and pitch pages. It answers this app's own
 // requests by their names (`query JobPeople`, `mutation Decide`, …) from what
 // is below, and keeps the changes it is sent, so a check can press a button and
 // read the result back. It is not GraphQL: it hands back whole records and
@@ -32,7 +32,9 @@ function somebody(id, name, person = {}, place = {}, roles = []) {
   };
   return {
     id: `p_${id}`, version: "v1", stage: "SOURCED", grade: null, decision: null, decisionReason: null, decidedAt: null, decidedBy: null, notes: null, createdAt: ago(5),
-    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [], ...place, candidate,
+    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [],
+    placementVersion: "pv1", owner: null, offerSalary: null, placementFee: null, currency: "GBP", startDate: null, // the terms of a hire, once they are placed
+    ...place, candidate,
   };
 }
 const people = () => [
@@ -61,6 +63,10 @@ const people = () => [
     { stage: "CONTACTED", grade: "A", decision: "YES", decisionReason: "Strong overall fit", decidedAt: ago(9), decidedBy: ME, createdAt: ago(16), contactedAt: ago(4), contactChannels: [{ channel: "LINKEDIN", lastContactedAt: ago(4) }] }),
   somebody(7, "Greg Hollis", { currentTitle: "Sales Executive", currentCompany: "Parcelly", location: "Reading" },
     { stage: "REJECTED", grade: "REJECT", decision: "NO", decisionReason: "Too junior", decidedAt: ago(7), decidedBy: ME, createdAt: ago(19) }),
+  // Placed: one with every term recorded, one with none yet.
+  somebody(8, "Leila Haddad", { currentTitle: "Enterprise Account Executive", currentCompany: "Project44", location: "London" },
+    { stage: "HIRED", grade: "A", decision: "YES", decidedAt: ago(40), decidedBy: ME, createdAt: ago(60), owner: TEAM[1], offerSalary: "95000.00", placementFee: "20900.00", startDate: "2027-01-12", notes: "Three-month rebate period." }),
+  somebody(9, "Callum Reyes", {}, { stage: "HIRED", decision: "YES", decidedAt: ago(2), decidedBy: ME, createdAt: ago(30) }),
 ];
 
 // ─── THE ROLODEX ────────────────────────────────────────────────────────────
@@ -77,14 +83,39 @@ const signals = () => [
   { id: "s_3", kind: "COMPANY_GTM_HIRING", status: "OPEN", actionLabel: "Review company", actionPath: "/clients/1", candidate: null, company: { id: "co_1", name: "Northwind" }, evidence: { tenureMonths: null, currentTitle: null, currentCompany: null, roleTitles: ["AE", "SDR", "CSM"] } },
 ];
 
+// ─── CLIENTS ────────────────────────────────────────────────────────────────
+// A client with contacts, the job and pitch pages; a lead with nothing but a name; one with very long words; an archived one.
+const company = (id, name, more = {}) => ({ id, name, website: null, logoUrl: null, sector: null, location: null, relationship: "LEAD", isArchived: false, notes: null, createdAt: ago(60), pursuits: list([]), ...more });
+const companies = () => [
+  company("co_10", "Harbour & Vale", { website: "https://harbourandvale.example", sector: "Logistics software", location: "London", relationship: "CLIENT", notes: "Retained since 2025. Fee 22%.", pursuits: list([{ id: "pu_1", decision: "WON", updatedAt: ago(30) }]) }),
+  company("co_11", "Tidewater"),
+  company("co_12", "The International Consolidated Freight Forwarding & Customs Brokerage Company of Northern Europe", { sector: "Freight forwarding, customs brokerage and bonded warehousing", location: "Rotterdam, South Holland, Netherlands", pursuits: list([{ id: "pu_2", decision: "PURSUE", updatedAt: ago(3) }]) }),
+  company("co_13", "Old Quay Shipping", { relationship: "CLIENT", isArchived: true }),
+];
+const clientContacts = () => [
+  { id: "cc_1", company: { id: "co_10" }, name: "Rosa Delgado", role: "VP People", email: "rosa.delgado@harbourandvale.example", phone: "+44 20 7946 0000", linkedinUrl: "https://www.linkedin.com/in/rosa-delgado-example", updatedAt: ago(2) },
+  { id: "cc_2", company: { id: "co_10" }, name: "Ben Achterberg", role: null, email: null, phone: null, linkedinUrl: null, updatedAt: ago(40) },
+  { id: "cc_3", company: { id: "co_10" }, name: "Wilhelmina Featherstonehaugh-Cholmondeley", role: "Chief Revenue Officer and Interim Managing Director, EMEA", email: "wilhelmina.featherstonehaugh-cholmondeley@harbourandvale.example", phone: null, linkedinUrl: null, updatedAt: ago(9) },
+];
+const pitchRole = { title: "Head of Revenue Operations", description: "Owns forecasting and the CRM for a 40-person sales team.", location: "London, hybrid", salaryMin: 110000, salaryMax: 130000, currency: "GBP", mustHaves: ["Has run RevOps at a Series B+ SaaS company"], niceToHaves: ["Logistics"], redFlags: [] };
+const pitchPage = (id, status, more = {}) => ({ id, company: { id: "co_10", name: "Harbour & Vale" }, contact: null, role: pitchRole, url: `https://ats.example/pitch/${id}`, status, candidateCount: 10, viewCount: 0, job: null, sentAt: null, lastViewedAt: null, expiresAt: new Date(Date.now() + 20 * DAY).toISOString(), createdAt: ago(4), isAnonymised: true, message: "Hi Rosa, ten people worth a look for your RevOps role.", bookingUrl: null, loomUrl: null, sender: { title: "Founder" }, ...more });
+const pitches = () => [
+  pitchPage("pp_1", "READY"),
+  pitchPage("pp_2", "VIEWED", { role: { ...pitchRole, title: "Enterprise Account Executive" }, viewCount: 3, sentAt: ago(6), lastViewedAt: ago(1), createdAt: ago(9) }),
+  pitchPage("pp_3", "BUILDING", { role: { ...pitchRole, title: null }, url: null, candidateCount: 0, createdAt: ago(0) }),
+];
+
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
 export function pretendWorkspace({ withPeople = false } = {}) {
-  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: null, briefRevision: 1 };
+  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: 1 };
   const world = {
     hasJob: withPeople,
     people: withPeople ? people() : [],
     contacts: withPeople ? contacts() : [], // in the Rolodex, on no job
     signals: withPeople ? signals() : [],
+    companies: withPeople ? companies() : [],
+    clientContacts: withPeople ? clientContacts() : [],
+    pitches: withPeople ? pitches() : [],
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
     search: null, // the job's search in Kith Sourcing, once started
     shortlists: [],
@@ -115,7 +146,7 @@ export function pretendWorkspace({ withPeople = false } = {}) {
   const reads = {
     Workspace: () => ({ viewer: { workspace: { name: "Pretend Workspace" } } }),
     OpenJobs: () => ({ jobs: list(world.hasJob ? [jobRow()] : []) }),
-    Clients: () => ({ companies: list([]) }),
+    Clients: () => ({ companies: list(world.companies.filter(c => !c.isArchived)) }),
     JobChoices: () => ({ jobs: list([jobRow(), { id: "job_2", title: "Head of Revenue Operations", client: { name: "Harbour & Vale" } }]) }),
     Job: () => ({ job: jobRow(), users: list(TEAM) }),
     JobPeople: ({ filter }) => ({ job: { candidates: list(world.people.filter(p => kept(p, filter)).map(row)) } }),
@@ -138,8 +169,17 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
     RolodexTeam: () => ({ users: list(TEAM) }),
     RolodexSignals: ({ kinds }) => ({ relationshipSignals: list(world.signals.filter(s => s.status === "OPEN" && (!kinds || kinds.includes(s.kind)))) }),
+    // Placements (src/pages/placements/)
+    Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
+    // Clients (src/pages/clients/)
+    ClientCompanies: () => ({ companies: list(world.companies) }),
+    ClientContacts: () => ({ clientContacts: list(world.clientContacts) }),
+    ClientJobs: () => ({ jobs: list(world.hasJob && job.client ? [jobRow()] : []) }),
+    ClientPitches: () => ({ pitchPages: list(world.pitches) }),
+    ClientFeatures: () => ({ viewer: { workspace: { enabledFeatures: ["BUSINESS_DEVELOPMENT"] } } }),
+    PitchForEdit: ({ id }) => ({ pitchPage: world.pitches.find(p => p.id === id) ?? null }),
     // tools/check.mjs's own reads
-    Cast: () => ({ jobs: list(world.hasJob ? [{ ...job, candidates: list(world.people) }] : []) }),
+    Cast: () => ({ jobs: list(world.hasJob ? [{ ...job, candidates: list(world.people) }] : []), companies: list(world.companies.filter(c => !c.isArchived).slice(0, 1)), pitchPages: list(world.pitches.slice(0, 1)) }),
     Stages: () => ({ job: { candidates: list(world.people) } }),
   };
   const writes = {
@@ -191,6 +231,25 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     SnoozeSignal: input => ({ snoozeRelationshipSignal: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "SNOOZED" }) } }),
     DismissSignal: input => ({ dismissRelationshipSignal: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "DISMISSED" }) } }),
     ActOnSignal: input => ({ markRelationshipSignalActedOn: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "ACTED" }) } }),
+    AddCompany: input => { const added = company(`co_${20 + world.companies.length}`, input.name, { ...input, createdAt: ago(0) }); world.companies.push(added); return { addCompany: { company: added } }; },
+    UpdateCompany: ({ companyId, ...fields }) => ({ updateCompany: { company: Object.assign(world.companies.find(c => c.id === companyId), fields) } }),
+    ArchiveCompany: input => ({ archiveCompany: { company: Object.assign(world.companies.find(c => c.id === input.companyId), { isArchived: true }) } }),
+    RestoreCompany: input => ({ restoreCompany: { company: Object.assign(world.companies.find(c => c.id === input.companyId), { isArchived: false }) } }),
+    AddClientContact: ({ companyId, ...fields }) => { const added = { id: `cc_${10 + world.clientContacts.length}`, company: { id: companyId }, updatedAt: ago(0), ...fields }; world.clientContacts.push(added); return { addClientContact: { clientContact: added } }; },
+    UpdateContact: ({ clientContactId, ...fields }) => ({ updateClientContact: { clientContact: Object.assign(world.clientContacts.find(c => c.id === clientContactId), fields) } }),
+    MarkPitchSent: input => ({ markPitchPageSent: { pitchPage: Object.assign(world.pitches.find(p => p.id === input.pitchPageId), { status: "SENT", sentAt: ago(0) }) } }),
+    RevokePitch: input => ({ revokePitchPage: { pitchPage: Object.assign(world.pitches.find(p => p.id === input.pitchPageId), { status: "REVOKED" }) } }),
+    ConvertPitch: input => ({ convertPitchPageToJob: { job: Object.assign(world.pitches.find(p => p.id === input.pitchPageId), { status: "WON", job: { id: job.id } }).job } }),
+    ReadRoleText: () => ({ parseBriefText: { brief: { ...pitchRole, title: "Head of Revenue Operations (read)" } } }),
+    ReadRoleLink: () => ({ parseBriefUrl: { brief: pitchRole } }),
+    DraftPitchMessage: input => ({ draftPitchMessage: { message: `Hi, I put together ${input.candidateCount} people worth considering for your ${input.title} role.` } }),
+    UpdatePitch: ({ pitchPageId, role, senderTitle, ...fields }) => ({ updatePitchPage: { pitchPage: Object.assign(world.pitches.find(p => p.id === pitchPageId), fields, { role: { ...role }, sender: { title: senderTitle } }) } }),
+    SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
+      const p = place(jobCandidateId);
+      if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });
+      Object.assign(p, terms, ownerId === undefined ? {} : { owner: TEAM.find(user => user.id === ownerId) ?? null }, { placementVersion: `pv${Number(p.placementVersion.slice(2)) + 1}` });
+      return { updatePlacement: { jobCandidate: p } };
+    },
     SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
   };
 

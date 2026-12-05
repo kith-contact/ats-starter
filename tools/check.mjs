@@ -42,14 +42,130 @@ import { pretendWorkspace } from "./pretend.mjs";
 // function of what `cast()` below read, for a screen about one record), and
 // `ready`, a CSS selector that is on the page once the screen has loaded.
 // `also` is for more pictures of the same screen: a dialog opened, a tab pressed.
+const { mode: MODE, modules: MODULES } = loadConfig();
+const CLIENTS = MODE === "agency" && MODULES.includes("clients"); // as src/pages/Jobs.tsx's HAS_CLIENTS
+const PITCHES = MODULES.includes("gtm");
+const PLACEMENT_LIST = "[aria-label$=placement], [data-slot=empty-state]"; // the placements, read
 const PEOPLE_LIST = "[data-slot=candidate-card-list] [data-slot=candidate-review-card], [data-slot=candidate-card-list] [data-slot=empty-state]"; // a list of people, read
 const SCREENS = [
   { name: "jobs", path: "/jobs", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: async look => { await startInClaude(look); await newJobForm(look); } },
   { name: "job-review", path: ({ job }) => `/jobs/${job.id}`, ready: PEOPLE_LIST },
   { name: "job-screen", path: ({ job }) => `/jobs/${job.id}/screen`, ready: PEOPLE_LIST },
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
+  { name: "placements", path: "/placements", ready: PLACEMENT_LIST, also: placements },
+  { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
+  // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
+  ...(CLIENTS ? [
+    { name: "clients", path: "/clients", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: clients },
+    { name: "client-overview", path: ({ client }) => client && `/clients/${client.id}/overview`, ready: "#company-name" },
+    { name: "client-contacts", path: ({ client }) => client && `/clients/${client.id}/contacts`, ready: "[role=tablist]", also: clientContacts },
+    { name: "client-jobs", path: ({ client }) => client && `/clients/${client.id}/jobs`, ready: "[role=tablist]" },
+  ] : []),
+  ...(CLIENTS && PITCHES ? [
+    { name: "client-pitches", path: ({ client }) => client && `/clients/${client.id}/pitches`, ready: "[role=tablist]", also: clientPitches },
+    { name: "pitch-edit", path: ({ pitch }) => pitch && `/clients/pitches/${pitch.id}/edit`, ready: "#role-title", also: pitchEdit },
+  ] : []),
 ];
+
+// Placements (src/pages/placements/). With `--people` it opens the placement with no terms yet, fills some in and saves.
+async function placements({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Callum Reyes's placement", "[aria-label$=placement]");
+  await page.type("#placement-fee", "18000");
+  await page.type("#placement-notes", "Fee agreed by email.");
+  await page.select("#placement-owner", "user_2");
+  await shot("placement", { full: false });
+  await page.click("Save placement", "button[type=submit]");
+  const saved = await sentBy(page, world, "SavePlacement");
+  if (saved.jobCandidateId !== "p_9" || saved.expectedVersion !== "pv1" || saved.placementFee !== "18000" || saved.currency !== "GBP" || saved.ownerId !== "user_2" || saved.startDate !== null || saved.notes !== "Fee agreed by email.") throw new Error(`The placement did not save as typed: ${JSON.stringify(saved)}.`);
+  await page.waitForText("fee");
+  console.log("recorded a placement's fee, owner and note, and the pretend Kith ATS agrees");
+}
+
+// The Clients screens. Against a real workspace they only look. With `--people` each also presses what it offers, once,
+// at desktop width, and reads what the pretend Kith ATS was sent.
+const sentBy = async (page, world, name) => { for (let i = 0; i < 40 && world.sent.at(-1)?.name !== name; i++) await page.sleep(100); const sent = world.sent.at(-1); if (sent?.name !== name) throw new Error(`"${name}" did not reach Kith ATS: the last change sent was ${JSON.stringify(sent)}.`); await page.sleep(500); return sent.input; };
+
+async function clients({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  const cards = () => page.evaluate(`document.querySelectorAll("[data-slot=job-summary-card]").length`);
+  if ((await cards()) !== 3) throw new Error(`The Clients list should show the three companies that are not archived, not ${await cards()}.`);
+  await page.click("Archived", "button");
+  await page.waitFor(`document.querySelectorAll("[data-slot=job-summary-card]").length === 1`);
+  await page.click("Leads", "button");
+  await page.waitFor(`document.querySelectorAll("[data-slot=job-summary-card]").length === 2`);
+  await shot("clients-leads", { full: false });
+  await page.click("Add company", "button");
+  await page.type("#company-name", "Kestrel Freight");
+  await page.type("#company-sector", "Road haulage");
+  await shot("clients-add-company", { full: false });
+  await page.click("Add company", "button[type=submit]");
+  const added = await sentBy(page, world, "AddCompany");
+  if (added.name !== "Kestrel Freight" || added.relationship !== "LEAD" || added.sector !== "Road haulage" || "website" in added) throw new Error(`The new company did not reach Kith ATS as typed: ${JSON.stringify(added)}.`);
+  await page.waitFor(`location.pathname.startsWith("/clients/co_") && location.pathname.endsWith("/overview") && document.querySelector("#company-name")`);
+  // On the new company: change a detail, archive it, restore it.
+  await page.type("#company-location", "Leeds");
+  await page.click("Save changes", "button[type=submit]");
+  if ((await sentBy(page, world, "UpdateCompany")).location !== "Leeds") throw new Error("The company's location did not save as typed.");
+  await page.waitForText("Changes saved.");
+  await page.click("Archive", "button");
+  await shot("client-archive", { full: false });
+  await page.click("Archive", "[role=alertdialog] button, [role=dialog] button");
+  await sentBy(page, world, "ArchiveCompany");
+  await page.click("Restore", "button");
+  await sentBy(page, world, "RestoreCompany");
+  await page.click("Create job", "button");
+  await page.waitForText("Create a job for Kestrel Freight");
+  if (await page.evaluate(`Boolean(document.querySelector("#job-client"))`)) throw new Error("A job created from a client still asks which client.");
+  console.log("narrowed the Clients list, added a company, changed, archived and restored it, and the pretend Kith ATS agrees");
+}
+
+async function clientContacts({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Add contact", "button");
+  await page.type("#contact-name", "Imran Qureshi");
+  await page.type("#contact-email", "imran@harbourandvale.example");
+  await page.click("Save contact", "button[type=submit]");
+  const added = await sentBy(page, world, "AddClientContact");
+  if (added.name !== "Imran Qureshi" || added.email !== "imran@harbourandvale.example" || added.role !== null) throw new Error(`The new contact did not reach Kith ATS as typed: ${JSON.stringify(added)}.`);
+  await page.waitForText("Imran Qureshi");
+  await page.click("Edit Imran Qureshi", "button");
+  await page.type("#contact-role", "Talent Lead");
+  await page.click("Save contact", "button[type=submit]");
+  if ((await sentBy(page, world, "UpdateContact")).role !== "Talent Lead") throw new Error("The contact's role did not save as typed.");
+  await shot("client-contacts-edited", { full: false });
+  console.log("added a contact and edited them, and the pretend Kith ATS agrees");
+}
+
+async function clientPitches({ page, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Mark sent", "button");
+  if ((await sentBy(page, world, "MarkPitchSent")).pitchPageId !== "pp_1") throw new Error("Mark sent did not name the pitch page pressed.");
+  await page.click("Revoke link", "button");
+  await page.click("Revoke link", "[role=alertdialog] button, [role=dialog] button");
+  await sentBy(page, world, "RevokePitch");
+  await page.click("Mark won", "button");
+  await page.click("Create job", "[role=alertdialog] button, [role=dialog] button");
+  await sentBy(page, world, "ConvertPitch");
+  await page.waitFor(`location.pathname.startsWith("/jobs/")`);
+  console.log("marked a pitch page sent, revoked one and turned one into a job, and the pretend Kith ATS agrees");
+}
+
+async function pitchEdit({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.type("#role-text", "Head of Revenue Operations at a logistics software company in London, reporting to the CRO.");
+  await page.click("Read the role", "button");
+  await sentBy(page, world, "ReadRoleText");
+  await page.click("Draft for me", "button");
+  await sentBy(page, world, "DraftPitchMessage");
+  await page.click("Save changes", "button[type=submit]");
+  const saved = await sentBy(page, world, "UpdatePitch");
+  if (saved.role.title !== "Head of Revenue Operations (read)" || !saved.message.includes("people worth considering") || "candidateIds" in saved || "sourceCandidates" in saved) throw new Error(`The pitch page did not save as edited: ${JSON.stringify(saved)}.`);
+  await page.waitForText("Pitch page updated");
+  await shot("pitch-saved", { full: false });
+  console.log("read a role, drafted a note and saved a pitch page, and the pretend Kith ATS agrees");
+}
 
 // The Rolodex (src/pages/rolodex/). Against a real workspace it only looks. With `--people` it also presses what the
 // screen offers, once each, and reads what the pretend Kith ATS was sent: a signal chip, a signal snoozed, a person
@@ -342,11 +458,13 @@ async function ask(page, query) {
 /** The records the screens and writes are shown with: an open job, and someone on it who is part-way along. */
 async function cast(page) {
   const { jobs } = await ask(page, `query Cast { jobs(first: 20, filter: { statuses: [OPEN] }) { edges { node { id title candidates(first: 50) { edges { node { id stage candidate { id name } } } } } } } }`);
+  const more = CLIENTS ? await ask(page, `query Cast { companies(first: 1, filter: { relationships: [CLIENT, LEAD], isArchived: false }) { edges { node { id } } } ${PITCHES ? "pitchPages(first: 1) { edges { node { id } } }" : ""} }`) : {};
+  const others = { client: more.companies?.edges[0]?.node, pitch: more.pitchPages?.edges[0]?.node };
   for (const { node: job } of jobs.edges) {
     const place = job.candidates.edges.map(edge => edge.node).find(p => ORDER.indexOf(p.stage) > 0 && ORDER.indexOf(p.stage) < ORDER.length - 1);
-    if (place) return { job, place };
+    if (place) return { job, place, ...others };
   }
-  return {};
+  return others;
 }
 
 /** Saves a picture of the page as it stands, and fails the run if the page scrolls sideways. */
@@ -398,8 +516,11 @@ else for (const size of SIZES) {
     }
     const people = await cast(page);
     for (const screen of SCREENS) {
-      if (typeof screen.path === "function" && !people.job) { console.log(`skipped ${screen.name}: no open job with someone part-way along it`); continue; }
-      await page.goto(base + (typeof screen.path === "function" ? screen.path(people) : screen.path));
+      // A screen about one record is skipped when the workspace has no such record.
+      let path = screen.path;
+      if (typeof path === "function") try { path = path(people); } catch { path = null; }
+      if (!path) { console.log(`skipped ${screen.name}: the workspace has no record to show it with`); continue; }
+      await page.goto(base + path);
       await page.waitFor(`document.querySelector(${JSON.stringify(screen.ready)})`);
       await shot(screen.name);
       await screen.also?.({ page, shot, phone: !!size.mobile, world: pretend?.world, ...people });
