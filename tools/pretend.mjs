@@ -1,0 +1,167 @@
+// A pretend Kith ATS workspace, for tools/check.mjs: one job and, when asked
+// for, people on it shaped like a real workspace's. It answers this app's own
+// requests by their names (`query JobPeople`, `mutation Decide`, …) from what
+// is below, and keeps the changes it is sent, so a check can press a button and
+// read the result back. It is not GraphQL: it hands back whole records and
+// ignores which fields were asked for, so it cannot tell you a field is
+// misspelt. Check a new request against the published schema, or a test
+// workspace, as well.
+//
+// Add a request of yours to `answer` at the bottom, under its name.
+
+const DAY = 86400000;
+const ago = days => new Date(Date.now() - days * DAY).toISOString();
+const list = rows => ({ edges: rows.map(node => ({ node })), totalCount: rows.length, pageInfo: { hasNextPage: false, endCursor: null } });
+/** A picture that needs no network: a banner or a face made of two colours. */
+const picture = (a, b, text = "") => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="200"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><text x="50%" y="55%" font-family="sans-serif" font-size="80" fill="white" text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`)}`;
+
+const ORDER = ["SOURCED", "LONGLIST", "CONTACTED", "REPLIED", "SCREENED", "SHORTLISTED", "INTERVIEWING", "OFFERED", "HIRED", "REJECTED", "DECLINED"];
+const ME = { id: "user_1", name: "Sam Carter" };
+const TEAM = [ME, { id: "user_2", name: "Imogen Blake" }];
+
+// ─── THE PEOPLE ─────────────────────────────────────────────────────────────
+// Each is a person and their place on the job. Most real people look like the first: no grade, no decision, no photo.
+function somebody(id, name, person = {}, place = {}, roles = []) {
+  const candidate = {
+    id: `c_${id}`, name, currentTitle: null, currentCompany: null, location: null, email: null, phone: null, linkedinUrl: null, photoUrl: null, bannerUrl: null,
+    isEmailVerified: false, emailVerifiedAt: null, emailVerifiedBy: null, favouritedAt: null, availability: "UNKNOWN", isArchived: false, yearsExperience: null, salary: null, tags: [], notes: null, cvUrl: null,
+    source: "kith", createdAt: ago(5), rolodexRank: null, owner: null, knownBy: list([]), documents: list([]), facts: list([]), ...person,
+    roles: roles.map((role, index) => ({ id: `e_${id}_${index}`, companyName: null, company: null, startDate: null, endDate: null, isCurrent: index === 0, description: null, ...role })),
+    timeline: [],
+  };
+  return {
+    id: `p_${id}`, version: "v1", stage: "SOURCED", grade: null, decision: null, decisionReason: null, decidedAt: null, decidedBy: null, notes: null, createdAt: ago(5),
+    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [], ...place, candidate,
+  };
+}
+const people = () => [
+  somebody(1, "Priya Raman", { currentTitle: "Enterprise Account Executive", currentCompany: "Flexport", location: "London, England, United Kingdom", linkedinUrl: "https://www.linkedin.com/in/priya-raman-example" }, { createdAt: ago(2) },
+    [{ title: "Enterprise Account Executive", companyName: "Flexport", startDate: "2023-03-01" }, { title: "Account Executive", companyName: "Transporeon", startDate: "2019-06-01", endDate: "2023-02-28" }]),
+  somebody(2, "Tom Okafor", { linkedinUrl: "https://www.linkedin.com/in/tom-okafor-example", source: "extension" }, { createdAt: ago(1) }),
+  somebody(3, "Alexandra Whitfield-Montgomery", {
+    currentTitle: "Strategic Account Executive", currentCompany: "Shippeo", location: "London, England, United Kingdom", email: "alexandra.wm@example.com", phone: "+447700900123", linkedinUrl: "https://www.linkedin.com/in/alexandra-wm-example",
+    photoUrl: picture("#7c3aed", "#db2777", "AW"), bannerUrl: picture("#1e3a8a", "#0ea5e9"), isEmailVerified: true, emailVerifiedAt: ago(6), emailVerifiedBy: "PROVIDER", favouritedAt: ago(3), yearsExperience: 11, salary: "£95k base, £190k OTE",
+    tags: ["logistics", "enterprise"], notes: "Met at Multimodal 2025. Prefers WhatsApp.", owner: TEAM[1], knownBy: list([{ id: "k_1", relationship: "Worked together at FourKites", user: TEAM[1] }]),
+    documents: list([{ id: "d_1", filename: "Alexandra Whitfield-Montgomery CV 2026.pdf", sizeBytes: 284113, kind: "RESUME", summary: "Two pages. Quota attainment by year, named logos.", uploadedAt: ago(7) }]),
+    facts: list([{ id: "f_1", kind: "largest_deal", value: "£1.4m ACV, three-year term" }, { id: "f_2", kind: "languages", value: ["English", "French"] }]),
+  }, {
+    grade: "A", createdAt: ago(8), notes: "Six years selling real-time visibility to the exact buyer this role sells to. Promoted in seat, quota beaten three years running.",
+    signals: [{ sentiment: "GREEN", text: "Sells to heads of logistics at UK retailers today" }, { sentiment: "AMBER", text: "No US enterprise exposure" }],
+    summary: [{ sentiment: "POSITIVE", text: "Closes seven-figure visibility deals with UK shippers, the role's core buyer." }, { sentiment: "NEUTRAL", text: "Likely needs a step up in base to move." }, { sentiment: "NEGATIVE", text: "Has not sold outside Europe." }],
+  }, [{ title: "Strategic Account Executive", companyName: "Shippeo", startDate: "2022-05-01", description: "Named accounts across UK and Benelux retail. 132% of quota FY24." }, { title: "Account Executive", companyName: "FourKites", startDate: "2017-09-01", endDate: "2022-04-30" }]),
+  somebody(4, "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", {
+    currentTitle: "Senior Vice President, Global Strategic Enterprise Accounts & Partnerships (EMEA, APAC and LATAM)", currentCompany: "Kuehne+Nagel International Aktiengesellschaft", location: "Schindellegi, Canton of Schwyz, Switzerland",
+    email: "maximilian.alexander.von.hohenberg-lichtenstein@a-very-long-company-domain.example", tags: ["executive", "relocation needed", "notice period 6 months"],
+  }, { grade: "C", createdAt: ago(20), signals: [{ sentiment: "RED", text: "Far more senior than the role, with a six-month notice period" }] },
+    [{ title: "Senior Vice President, Global Strategic Enterprise Accounts & Partnerships (EMEA, APAC and LATAM)", companyName: "Kuehne+Nagel International Aktiengesellschaft", startDate: "2016-01-01" }]),
+  somebody(5, "Jonas Lindqvist", { currentTitle: "Account Executive", currentCompany: "Sennder", location: "Berlin, Germany", photoUrl: picture("#059669", "#065f46", "JL") },
+    { stage: "LONGLIST", grade: "B", decision: "YES", decisionReason: "Right tenure / level", decidedAt: ago(3), decidedBy: ME, createdAt: ago(14) }, [{ title: "Account Executive", companyName: "Sennder", startDate: "2021-11-01" }]),
+  somebody(6, "Aisha Bello", { currentTitle: "Senior Account Executive", currentCompany: "Zencargo", location: "London", bannerUrl: picture("#9a3412", "#f59e0b") },
+    { stage: "CONTACTED", grade: "A", decision: "YES", decisionReason: "Strong overall fit", decidedAt: ago(9), decidedBy: ME, createdAt: ago(16), contactedAt: ago(4), contactChannels: [{ channel: "LINKEDIN", lastContactedAt: ago(4) }] }),
+  somebody(7, "Greg Hollis", { currentTitle: "Sales Executive", currentCompany: "Parcelly", location: "Reading" },
+    { stage: "REJECTED", grade: "REJECT", decision: "NO", decisionReason: "Too junior", decidedAt: ago(7), decidedBy: ME, createdAt: ago(19) }),
+];
+
+/** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
+export function pretendWorkspace({ withPeople = false } = {}) {
+  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: null, briefRevision: 1 };
+  const world = {
+    hasJob: withPeople,
+    people: withPeople ? people() : [],
+    connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
+    search: null, // the job's search in Kith Sourcing, once started
+    shortlists: [],
+    startFails: false,
+    started: [], // the job ids startKithSearch was asked for
+    sent: [], // every change asked for: { name, input }
+  };
+  const place = id => world.people.find(p => p.id === id);
+  const person = id => world.people.find(p => p.candidate.id === id)?.candidate;
+  /** What a change answers: the place's new version and standing, as the app asks for it. */
+  const changed = p => { p.version = `v${Number(p.version.slice(1)) + 1}`; return { id: p.id, stage: p.stage, version: p.version, decision: p.decision, decisionReason: p.decisionReason }; };
+  const note = n => ({ ...n, job: n.jobId ? { id: job.id, title: job.title } : null });
+  /** A place with what a list reads beside it: the current role's start, and the newest note. */
+  const row = p => ({ ...p, latestNote: p.candidate.timeline[0] ?? null, candidate: { ...p.candidate, employments: list(p.candidate.roles.filter(role => role.isCurrent)) } });
+  const jobRow = () => ({
+    ...job,
+    pipelineSummary: { total: world.people.length, lastChangedAt: world.people.length ? ago(1) : null, stages: ORDER.map(stage => ({ stage, count: world.people.filter(p => p.stage === stage).length })).filter(s => s.count) },
+    toReview: { totalCount: world.people.filter(p => ["SOURCED", "LONGLIST"].includes(p.stage) && !p.decision).length },
+    tranches: list(world.shortlists),
+  });
+  const kept = (p, filter = {}) =>
+    (!filter.stages || filter.stages.includes(p.stage)) && (!filter.grades || filter.grades.includes(p.grade)) && (!filter.decisions || filter.decisions.includes(p.decision))
+    && (filter.isDecided == null || !!p.decision === filter.isDecided) && (filter.isContacted == null || p.contactChannels.length > 0 === filter.isContacted)
+    && (!filter.search || `${p.candidate.name} ${p.candidate.currentTitle ?? ""} ${p.candidate.currentCompany ?? ""}`.toLowerCase().includes(filter.search.toLowerCase()));
+
+  // ─── THE ANSWERS ──────────────────────────────────────────────────────────
+  const reads = {
+    Workspace: () => ({ viewer: { workspace: { name: "Pretend Workspace" } } }),
+    OpenJobs: () => ({ jobs: list(world.hasJob ? [jobRow()] : []) }),
+    Clients: () => ({ companies: list([]) }),
+    JobChoices: () => ({ jobs: list([jobRow(), { id: "job_2", title: "Head of Revenue Operations", client: { name: "Harbour & Vale" } }]) }),
+    Job: () => ({ job: jobRow(), users: list(TEAM) }),
+    JobPeople: ({ filter }) => ({ job: { candidates: list(world.people.filter(p => kept(p, filter)).map(row)) } }),
+    Person: ({ id }) => {
+      const candidate = person(id);
+      const here = world.people.find(p => p.candidate === candidate);
+      return { candidate: candidate && { ...candidate, jobs: list([{ ...here, job: { id: job.id, title: job.title, client: null } }]), timelineNotes: list(candidate.timeline.map(note)) }, viewer: { user: ME }, jobs: list([jobRow()]) };
+    },
+    Career: ({ id }) => ({ candidate: { employments: list(person(id)?.roles ?? []) } }),
+    KithSourcing: () => ({ kithIntegration: world.connection }),
+    JobSearch: () => ({ job: { kithSearch: world.search, tranches: list(world.shortlists) } }),
+    // tools/check.mjs's own reads
+    Cast: () => ({ jobs: list(world.hasJob ? [{ ...job, candidates: list(world.people) }] : []) }),
+    Stages: () => ({ job: { candidates: list(world.people) } }),
+  };
+  const writes = {
+    StartSearch: input => {
+      world.started.push(input.jobId);
+      if (world.startFails) return { startKithSearch: { outcome: "FAILED", error: "Kith did not answer.", kithSearch: null } };
+      world.search = { status: "SOURCING", searchUrl: "https://kith.example/searches/s_1", replyUrl: "https://kith.example/searches/s_1?reply=1", question: null };
+      return { startKithSearch: { outcome: "STARTED", error: null, kithSearch: world.search } };
+    },
+    Move: input => {
+      const p = place(input.jobCandidateId);
+      if (p.stage !== input.stage) Object.assign(p, { stage: input.stage }, input.stage === "DECLINED" ? { decision: null, decisionReason: input.reason ?? null } : {});
+      return { moveJobCandidate: { jobCandidate: changed(p) } };
+    },
+    Decide: input => {
+      const p = place(input.jobCandidateId);
+      Object.assign(p, { decision: input.decision, decisionReason: input.reason ?? null, decidedAt: ago(0), decidedBy: ME, stage: input.decision === "NO" ? "REJECTED" : input.contactedVia ? "CONTACTED" : p.stage === "SOURCED" ? "LONGLIST" : p.stage });
+      if (input.contactedVia) p.contactChannels = [...p.contactChannels, { channel: input.contactedVia, lastContactedAt: ago(0) }];
+      return { decideJobCandidate: { jobCandidate: changed(p) } };
+    },
+    RecordContact: input => {
+      const p = place(input.jobCandidateId);
+      p.contactChannels = [...p.contactChannels.filter(contact => contact.channel !== input.channel), { channel: input.channel, lastContactedAt: ago(0) }];
+      if (["SOURCED", "LONGLIST"].includes(p.stage)) p.stage = "CONTACTED";
+      return { recordCandidateContact: { jobCandidate: changed(p) } };
+    },
+    SetFavourite: (input, query) => {
+      const candidate = person(input.candidateId);
+      candidate.favouritedAt = query.includes("unfavouriteCandidate") ? null : candidate.favouritedAt ?? ago(0);
+      return { favouriteCandidate: { candidate }, unfavouriteCandidate: { candidate } };
+    },
+    AddNote: input => {
+      const added = { id: `n_${world.sent.length}`, source: input.source, text: input.note, writtenAt: ago(0), author: ME, agentName: null, externalAuthorName: null, jobId: input.jobId ?? null };
+      person(input.candidateId).timeline.unshift(added);
+      return { addCandidateNote: { candidateNote: added } };
+    },
+    DeleteNote: input => {
+      for (const p of world.people) p.candidate.timeline = p.candidate.timeline.filter(n => n.id !== input.candidateNoteId);
+      return { deleteCandidateNote: { deletedCandidateNoteId: input.candidateNoteId } };
+    },
+    SetAvailability: input => { const candidate = person(input.candidateId); candidate.availability = input.availability; return { updateCandidate: { candidate } }; },
+    Transfer: () => ({ transferJobCandidate: { wasAdded: true } }),
+    SetTags: input => { const candidate = person(input.candidateId); candidate.tags = input.tags; return { updateCandidate: { candidate } }; },
+    SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
+  };
+
+  world.answer = (query, variables) => {
+    const name = /^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1];
+    if (reads[name]) return { data: reads[name](variables ?? {}) };
+    if (writes[name]) { world.sent.push({ name, input: variables?.input }); return { data: writes[name](variables?.input ?? {}, query) }; }
+    return { errors: [{ message: `The pretend Kith ATS has no answer for "${name ?? query.slice(0, 60)}". Add one to tools/pretend.mjs.` }] };
+  };
+  return world;
+}

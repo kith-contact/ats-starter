@@ -7,9 +7,15 @@
 //   node tools/check.mjs --move       (also moves one person a stage and back)
 //   node tools/check.mjs --new-job    (also opens a job with the New job form, then archives it)
 //   node tools/check.mjs --sourcing   (the "Connect Kith Sourcing" prompt alone, against a pretend Kith ATS: needs only `pnpm build`)
+//   node tools/check.mjs --people     (every screen against a pretend Kith ATS with people on a job: needs only `pnpm build`)
 //
-// The two flags change real records, each read back from the API. Use them on
-// a test workspace, not on a recruiter's live one.
+// `--move` and `--new-job` change real records, each read back from the API.
+// Use them on a test workspace, not on a recruiter's live one.
+//
+// `--people` needs no account and changes nothing real. Its people (tools/pretend.mjs)
+// are shaped like a real workspace's: most have no grade, decision or photo, one has
+// everything, one has very long names. It also says No to one of them through the
+// screen and reads that back. Add `--move` to try a move there too.
 //
 // Settings, from the environment or .env: APP_URL or PORT (where the app is),
 // APP_PASSWORD, SHOTS (the folder for the pictures: ./shots), CHROME_PORT
@@ -29,15 +35,19 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../config.mjs";
 import { fakeAts, startApp } from "./auth-check.mjs";
 import { launch } from "./browser.mjs";
+import { pretendWorkspace } from "./pretend.mjs";
 
 // ─── 1. THE SCREENS ─────────────────────────────────────────────────────────
 // Add each screen you build here: a `name` for its pictures, its `path` (or a
 // function of what `cast()` below read, for a screen about one record), and
 // `ready`, a CSS selector that is on the page once the screen has loaded.
 // `also` is for more pictures of the same screen: a dialog opened, a tab pressed.
+const PEOPLE_LIST = "[data-slot=candidate-card-list] [data-slot=candidate-review-card], [data-slot=candidate-card-list] [data-slot=empty-state]"; // a list of people, read
 const SCREENS = [
   { name: "jobs", path: "/jobs", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: async look => { await startInClaude(look); await newJobForm(look); } },
-  { name: "job", path: ({ job }) => `/jobs/${job.id}`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
+  { name: "job-review", path: ({ job }) => `/jobs/${job.id}`, ready: PEOPLE_LIST },
+  { name: "job-screen", path: ({ job }) => `/jobs/${job.id}/screen`, ready: PEOPLE_LIST },
+  { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
 ];
 
 // The "make it yours in Claude Code" call-out on the first screen (src/StartInClaude.tsx): it copies a
@@ -73,11 +83,11 @@ async function newJobForm({ page, shot }) {
 
 async function boardAndPerson({ page, shot, phone }) {
   if (phone) { // a phone shows one stage at a time: press the first with someone in it
-    await page.click("", "button:has([data-count-badge])");
+    await page.click("", "button:has([data-count-badge]):not([role=tab])"); // not the Review tab, which has a count too
     await shot("job-stage", { full: false });
   }
   await page.click("", "[data-slot=candidate-pipeline-card]");
-  await page.waitFor(`document.querySelector("[role=dialog]")`);
+  await page.waitFor(`document.querySelectorAll("[role=dialog] [role=tab]").length && document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`); // the person, read
   await shot("person", { full: false });
   for (const tab of ["Career", "Contact"]) { // the person's other tabs
     await page.click(tab, "[role=dialog] [role=tab]");
@@ -90,10 +100,25 @@ async function boardAndPerson({ page, shot, phone }) {
 // through the screen, then reads the change back from the API. Add yours here.
 const WRITES = { "--move": move, "--new-job": newJob };
 
+/** `--people` only: says No to someone through their card, with a reason, and reads what the pretend Kith ATS was sent. */
+async function decide({ page, shot, job }, world) {
+  const waiting = world.people.find(p => p.stage === "SOURCED" && !p.decision);
+  const card = `[...document.querySelectorAll("[data-slot=candidate-review-card]")].find(e => e.innerText.includes(${JSON.stringify(waiting.candidate.name)}))`;
+  await page.goto(`${base}/jobs/${job.id}`);
+  await page.waitFor(card);
+  await page.evaluate(`[...(${card}).querySelectorAll("button")].find(b => b.innerText.trim() === "No").click()`);
+  await page.click("Too junior", "[role=dialog] button");
+  await page.waitFor(`!(${card})`);
+  await shot("job-review-decided", { full: false });
+  const sent = world.sent.at(-1);
+  if (sent?.name !== "Decide" || sent.input.decision !== "NO" || sent.input.reason !== "Too junior" || sent.input.jobCandidateId !== waiting.id) throw new Error(`The No did not reach Kith ATS as pressed: it was sent ${JSON.stringify(sent)}.`);
+  console.log(`said No to ${waiting.candidate.name} with a reason, and the pretend Kith ATS agrees`);
+}
+
 async function move({ page, shot, job, place }) {
   /** A stage's label on the board, read from its column so this file needs no copy of the labels. */
   const labelOf = stage => page.evaluate(`document.querySelector("[data-slot=candidate-pipeline-board-column][data-stage=${stage}]").firstElementChild.textContent.trim()`);
-  await page.goto(`${base}/jobs/${job.id}`);
+  await page.goto(`${base}/jobs/${job.id}/board`);
   for (const to of [ORDER[ORDER.indexOf(place.stage) + 1], place.stage]) {
     await page.click(`Move ${place.candidate.name}`, "button");
     await page.sleep(300);
@@ -101,7 +126,7 @@ async function move({ page, shot, job, place }) {
     await page.click(await labelOf(to), "[role=menuitem]");
     await page.sleep(1500);
     await shot(to === place.stage ? "job-moved-back" : "job-moved", { full: false });
-    const { job: now } = await ask(page, `{ job(id: "${job.id}") { candidates(first: 200) { edges { node { id stage } } } } }`);
+    const { job: now } = await ask(page, `query Stages { job(id: "${job.id}") { candidates(first: 200) { edges { node { id stage } } } } }`);
     const stage = now.candidates.edges.find(edge => edge.node.id === place.id).node.stage;
     if (stage !== to) throw new Error(`The move did not save: the API says ${stage}, not ${to}.`);
     console.log(`moved ${place.candidate.name} on "${job.title}" to ${to}, and the API agrees`);
@@ -121,7 +146,7 @@ async function newJob({ page, shot }) {
   await page.type("#job-description", sent.description);
   await shot("new-job-filled", { full: false });
   await page.click("Open job", "button[type=submit]");
-  await page.waitFor(`/^\\/jobs\\/[^/]+$/.test(location.pathname) && document.querySelector("[data-slot=candidate-pipeline-board]")`);
+  await page.waitFor(`/^\\/jobs\\/[^/]+$/.test(location.pathname) && document.querySelector("[data-slot=candidate-card-list]")`);
   await shot("new-job-opened", { full: false });
   const id = await page.evaluate(`location.pathname.split("/").pop()`);
   const { job } = await ask(page, `{ job(id: "${id}") { title location description status client { name } } }`);
@@ -137,37 +162,6 @@ async function newJob({ page, shot }) {
 // Kith ATS (the one `pnpm check:auth` uses) and changes what that says. It needs no account and
 // changes nothing real. If you delete the prompt, delete this part and its line in part 4.
 const PROMPT = ".kith-sourcing"; // large it is the kit's feature-empty-state, small its connect-prompt
-
-/** A pretend workspace: one job at most, nobody on it, and whatever `world` says about Kith Sourcing. */
-function pretendWorkspace() {
-  const job = { id: "job_1", title: "Head of Sales", location: "London, hybrid", createdAt: "2026-01-05T09:00:00Z", client: null, pipelineSummary: { total: 0, lastChangedAt: null, stages: [] }, briefRevision: 1 };
-  const list = rows => ({ edges: rows.map(node => ({ node })), pageInfo: { hasNextPage: false, endCursor: null } });
-  const world = {
-    hasJob: false,
-    people: [],
-    connection: { status: "DISCONNECTED", isConfigured: true, viewerCanManage: true, error: null, workspaceName: null },
-    search: null, // the job's search in Kith Sourcing, once started
-    shortlists: [],
-    startFails: false,
-    started: [], // the job ids startKithSearch was asked for
-    answer(query, variables) {
-      if (query.includes("startKithSearch")) {
-        world.started.push(variables?.input?.jobId);
-        if (world.startFails) return { data: { startKithSearch: { outcome: "FAILED", error: "Kith did not answer.", kithSearch: null } } };
-        world.search = { status: "SOURCING", searchUrl: "https://kith.example/searches/s_1", replyUrl: "https://kith.example/searches/s_1?reply=1", question: null };
-        return { data: { startKithSearch: { outcome: "STARTED", error: null, kithSearch: world.search } } };
-      }
-      if (query.includes("kithIntegration")) return { data: { kithIntegration: world.connection } };
-      if (query.includes("kithSearch")) return { data: { job: { kithSearch: world.search, tranches: list(world.shortlists) } } };
-      if (query.includes("candidates(")) return { data: { job: { candidates: list(world.people) } } };
-      if (query.includes("jobs(")) return { data: { jobs: list(world.hasJob ? [job] : []) } };
-      if (query.includes("job(")) return { data: { job } };
-      if (query.includes("companies(")) return { data: { companies: list([]) } };
-      return { data: { viewer: { workspace: { name: "Pretend Workspace" } } } };
-    },
-  };
-  return world;
-}
 
 async function kithSourcing() {
   const world = pretendWorkspace();
@@ -296,7 +290,7 @@ async function kithSourcing() {
 // Nothing below names a screen of this app: it signs in, opens every screen in
 // SCREENS at each size, and runs the writes asked for.
 try { process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url))); } catch { /* no .env */ }
-const base = process.env.APP_URL || `http://127.0.0.1:${process.env.PORT || 5700}`;
+let base = process.env.APP_URL || `http://127.0.0.1:${process.env.PORT || 5700}`;
 const shots = process.env.SHOTS || "shots";
 const SIZES = [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 393, height: 852, mobile: true }];
 const ORDER = ["SOURCED", "LONGLIST", "CONTACTED", "REPLIED", "SCREENED", "SHORTLISTED", "INTERVIEWING", "OFFERED"];
@@ -313,7 +307,7 @@ async function ask(page, query) {
 
 /** The records the screens and writes are shown with: an open job, and someone on it who is part-way along. */
 async function cast(page) {
-  const { jobs } = await ask(page, `{ jobs(first: 20, filter: { statuses: [OPEN] }) { edges { node { id title candidates(first: 50) { edges { node { id stage candidate { id name } } } } } } } }`);
+  const { jobs } = await ask(page, `query Cast { jobs(first: 20, filter: { statuses: [OPEN] }) { edges { node { id title candidates(first: 50) { edges { node { id stage candidate { id name } } } } } } } }`);
   for (const { node: job } of jobs.edges) {
     const place = job.candidates.edges.map(edge => edge.node).find(p => ORDER.indexOf(p.stage) > 0 && ORDER.indexOf(p.stage) < ORDER.length - 1);
     if (place) return { job, place };
@@ -328,6 +322,17 @@ function shooter(page, size, prefix = "") {
     const wide = await page.evaluate(`document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth`);
     if (wide > 0) failures.push(`${prefix}${name} at ${size.width}px scrolls sideways by ${wide}px`);
   };
+}
+
+// `--people` starts its own copy of the built app against a pretend Kith ATS with people in it, and checks that instead of the running app.
+let pretend = null;
+if (process.argv.includes("--people")) {
+  const world = pretendWorkspace({ withPeople: true });
+  const ats = await fakeAts({ apiKey: "pretend_key" });
+  ats.answer = world.answer;
+  const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1" });
+  pretend = { world, stop: () => Promise.all([app.stop(), ats.close()]) };
+  base = app.url;
 }
 
 // `--sourcing` runs by itself, against its own pretend Kith ATS: it needs no running app.
@@ -372,6 +377,7 @@ else for (const size of SIZES) {
       await shot("menu", { full: false });
     } else {
       for (const [flag, write] of Object.entries(WRITES)) if (process.argv.includes(flag)) await write({ page, shot, ...people });
+      if (pretend) await decide({ page, shot, ...people }, pretend.world);
     }
   } catch (error) {
     failures.push(`${size.name}: ${error.message}`);
@@ -380,6 +386,7 @@ else for (const size of SIZES) {
     await page.close();
   }
 }
+await pretend?.stop();
 if (failures.length) console.log(`\nFAILED\n  ${[...new Set(failures)].join("\n  ")}`);
 else console.log("\npassed: now look at the pictures");
 process.exit(failures.length ? 1 : 0);
