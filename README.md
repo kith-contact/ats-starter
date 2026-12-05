@@ -7,6 +7,10 @@ screens: your open jobs with how many people are at each stage (and a button
 to open a new one), and a board for each job where you move people from stage
 to stage.
 
+The first thing you see after signing in is a call-out headed "This is your
+first draft. Make it yours in Claude Code." It is the answer to "what do I do
+now?": see "Your first change" below.
+
 It is made to be extended by an AI coding assistant. Open this folder in one
 and say what you want: "add a screen that lists everyone I have placed". The
 assistant's instructions are in `AGENTS.md`.
@@ -46,7 +50,9 @@ it holds the defaults, and you (or your assistant) change it:
   "mode": "agency",
   "modules": ["hiring", "clients"],
   "brand": { "name": "My ATS", "colour": null, "logoUrl": null },
-  "stages": {}
+  "stages": {},
+  "repo": null,
+  "vanilla": true
 }
 ```
 
@@ -59,10 +65,42 @@ it holds the defaults, and you (or your assistant) change it:
 - `stages`: your own word for a stage, such as `{ "SHORTLISTED": "Put
   forward" }`. Kith ATS has eleven stages and they are fixed: you can rename
   one here, not add or remove one.
+- `repo`: the GitHub repository this app's code lives in, as `"owner/name"`
+  (the repository's GitHub address works too). Kith's builder writes it. With
+  it, the call-out on the first screen links to the repository and its prompt
+  names it and says the app deploys on every push to main, so set it by hand
+  only when that is true of your host. Left `null`, the call-out says "this
+  ATS's repo" and guesses at nothing.
+- `vanilla`: `true` while the app is still the starting version. Set it to
+  `false` once it has had its first real change, and the call-out and the
+  "Vanilla" tag go for good.
 
 A value the app does not understand is ignored and the default used, so a
 slip in this file never stops the app. It is committed with the code: never
 put a key or a password in it.
+
+## Your first change
+
+A new app opens with a call-out at the top of the first screen, and a small
+"Vanilla" tag beside the app's name on every screen. Together they say: this
+is the vanilla version, it works, and the next move is to make it yours in
+Claude Code. The call-out gives the three steps and one button:
+
+1. **Open Claude Code**, Anthropic's coding assistant: you say what you want
+   and it writes the code. It runs in a browser at https://claude.ai/code, and
+   https://claude.com/product/claude-code has the app.
+2. **Pick this repo**: the GitHub repository your app's code lives in.
+3. **Paste the prompt.** "Copy prompt" copies it. It names the repository when
+   `kith.config.json` has `repo`, gives the app's own address, and tells
+   Claude to read `CLAUDE.md` and `BRIEF.md` first. It never holds a key, a
+   password or anything else secret. Then say what you want. On an app Kith
+   hosts, every push to main is the deploy: refresh the page to see the change.
+
+"Got it, hide this" puts the call-out away in that browser. The "Vanilla" tag
+and "Build with Claude Code" at the foot of the menu bring it back. Once the
+app has had its first real change, `"vanilla": false` in `kith.config.json`
+retires all three (your assistant is told to set it). It is one file,
+`src/StartInClaude.tsx`, and it is yours to restyle or delete.
 
 ## Build a desk with Claude
 

@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Briefcase, LogOut, type LucideIcon } from "lucide-react";
+import { Briefcase, Hammer, LogOut, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -28,6 +28,7 @@ import { config } from "./config";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
 import { SetupPage } from "./pages/Setup";
+import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 
 /** Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own. */
 const SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon }[] = [
@@ -193,11 +194,13 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 
   return (
     <TooltipProvider>
+      {/* The "Vanilla" tag, the menu's "Build with Claude Code" and this provider belong to src/StartInClaude.tsx. */}
+      <SignsInWithKith.Provider value={!!person}>
       <AppLayout
         sidebar={<Menu name={name} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
         sidebarStorageKey="ats-sidebar"
-        mobileBrand={<Text weight="semibold" truncate>{name}</Text>}
-        breadcrumbs={<Text tone="muted" size="sm">{name}</Text>}
+        mobileBrand={<Stack direction="horizontal" gap="sm" align="center" minWidth="zero"><Text weight="semibold" truncate>{name}</Text><VanillaTag /></Stack>}
+        breadcrumbs={<Stack direction="horizontal" gap="sm" align="center"><Text tone="muted" size="sm">{name}</Text><VanillaTag /></Stack>}
         headerActions={person ? (
           <>
             <Text size="sm" tone="muted" truncate responsiveVisibility="desktop">{person.name}</Text>
@@ -211,6 +214,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
           <Route path="*" element={<Navigate to={SCREENS[0].path} replace />} />
         </Routes>
       </AppLayout>
+      </SignsInWithKith.Provider>
     </TooltipProvider>
   );
 }
@@ -219,6 +223,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
+  const startInClaude = useStartInClaude(); // null once kith.config.json says the app is no longer vanilla
   return (
     <Sidebar collapsible="offcanvas" mobileLabel="Menu">
       <SidebarHeader border="bottom" minHeight="header">
@@ -245,21 +250,29 @@ function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      {person ? (
-        // Who is signed in with Kith. On a phone the header has room for Sign out only, so the name is here.
+      {startInClaude || person || canSignOut ? (
         <SidebarFooter>
-          <Stack gap="none" minWidth="zero">
-            <Text size="sm" truncate>{person.name}</Text>
-            {person.email && person.email !== person.name ? <Text size="xs" tone="muted" truncate>{person.email}</Text> : null}
-          </Stack>
-        </SidebarFooter>
-      ) : canSignOut ? (
-        <SidebarFooter>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => void signOut().then(onSignedOut)}><LogOut /><span>Sign out</span></SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
+          {startInClaude || canSignOut ? (
+            <SidebarMenu>
+              {startInClaude ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton onClick={() => { startInClaude(); setOpenMobile(false); }}><Hammer /><span>Build with Claude Code</span></SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
+              {canSignOut ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton onClick={() => void signOut().then(onSignedOut)}><LogOut /><span>Sign out</span></SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
+            </SidebarMenu>
+          ) : null}
+          {person ? (
+            // Who is signed in with Kith. On a phone the header has room for Sign out only, so the name is here.
+            <Stack gap="none" minWidth="zero">
+              <Text size="sm" truncate>{person.name}</Text>
+              {person.email && person.email !== person.name ? <Text size="xs" tone="muted" truncate>{person.email}</Text> : null}
+            </Stack>
+          ) : null}
         </SidebarFooter>
       ) : null}
     </Sidebar>

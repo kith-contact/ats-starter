@@ -18,6 +18,7 @@ import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { allPages, gql, useLoad, type Connection } from "../api";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
+import { StartInClaude } from "../StartInClaude";
 import { KIND, STAGES } from "../stages";
 
 interface Job {
@@ -44,6 +45,8 @@ export function JobsPage() {
 
   return (
     <PageShell width="wide">
+      {/* First-run call-out: how to start changing this app in Claude Code. Yours to delete (see src/StartInClaude.tsx). */}
+      <StartInClaude />
       <PageHeader title="Open jobs" description="Each job you are working, and how many people are at each stage.">
         <Button size="sm" onClick={() => setAdding(true)}><Plus />New job</Button>
       </PageHeader>
