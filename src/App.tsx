@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Briefcase, Hammer, LogOut, type LucideIcon } from "lucide-react";
+import { Briefcase, ContactRound, Hammer, LogOut, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -28,6 +28,7 @@ import { CompanyLogo } from "./CompanyLogo";
 import { config } from "./config";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
+import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { SetupPage } from "./pages/Setup";
 import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 
@@ -35,6 +36,7 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 const SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
   { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen or board
+  { path: "/candidates", page: RolodexPage, label: "Rolodex", icon: ContactRound },
 ];
 
 interface Person { name: string; email: string }

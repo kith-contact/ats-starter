@@ -2,8 +2,8 @@
 
 Your own applicant tracking system, built on Kith ATS. Kith ATS keeps the
 records (jobs, candidates, where each person stands); this app is the screens
-you look at them through, and it is yours to change. It starts with two
-screens, built from the same parts as Kith ATS's own app and set in the same
+you look at them through, and it is yours to change. It starts with Kith
+ATS's own screens (`PARITY.md` lists them all and where each stands), built from the same parts as Kith ATS's own app and set in the same
 typeface. The first is your open jobs: each with its client, how many people
 are waiting for review, how many are in the pipeline and when it was last
 touched, a search box, and a button to open a new job. The second is a job,
@@ -20,6 +20,10 @@ with its people three ways:
 Open anyone to see why they were sourced, the decision and grade, notes (and
 leave one), tags, every job they are on, their documents and career, who on
 the team knows them and how to reach them.
+
+The **Rolodex** is everyone you know, on a job or not: search, filters, people
+with a signal about them (a job move, a promotion), favourites, and "New
+contact" from a few typed words.
 
 The first thing you see after signing in is a call-out headed "This is your
 first draft. Make it yours in Claude Code." It is the answer to "what do I do

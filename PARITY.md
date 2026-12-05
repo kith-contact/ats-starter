@@ -23,7 +23,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
 | Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched for Jobs and Rolodex; the rest arrive with their parts | `src/App.tsx` (`SCREENS`) |
-| Sidebar: Tools (Calls, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Calls: part (e). Rules: part (f). Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
+| Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Calls: part (e). Rules: part (f). Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
 | Workspace switcher, user menu, theme switcher, Help, Docs | `components/WorkspaceSidebar.tsx` | Not a workspace feature: general SaaS chrome. One app is one workspace; the colour is `brand.colour` in `kith.config.json` | Sign out only |
 | Impersonation banner, locked-feature gates, onboarding modal, deep-link recovery | `components/Layout.tsx` | Not a workspace feature: staff and Kith ATS's own onboarding | |
 | Live refresh when a teammate changes something | `RealtimeBridge.tsx` | Not allowed: `createRealtimeToken` (CREDENTIALS). Screens read again on focus or after a change | |
@@ -35,18 +35,20 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
 | Jobs list: cards, search, New job (title, client, location, description) | `pages/Dashboard.tsx` | Matched | `src/pages/Jobs.tsx` |
-| New job from a pasted brief, a file, a URL | `pages/Dashboard.tsx`, `components/KithBriefImportDialog.tsx` | Part (g) (`parseBriefText`, `parseBriefUrl`; a file needs the upload route of part (d)) | |
+| Jobs list: All / Open / Closed / Archived tabs, Status and Client filters, newest first | `pages/Dashboard.tsx` | Part (g) | Open jobs only |
+| New job by dropping the brief's documents | `pages/Dashboard.tsx` | Part (d) (`createUploadUrl`, `addJobDocument`; needs the upload route in `server.mjs`) | The New job form here has no twin in the product: kept |
+| Strips over the jobs list: worth revisiting, latest calls, team call actions | `pages/Dashboard.tsx` | Part (e) | |
 | Import briefs from Kith Sourcing | `components/KithBriefImportDialog.tsx` | Not allowed: `importKithSearches` (INTEGRATIONS) | |
 | Connect Kith Sourcing, start a search, search status | `components/KithSourcingPrompt.tsx`, `pages/JobDetail/KithSearchStrip.tsx` | Matched | `src/KithSourcing.tsx` |
 | Job header: client logo and badge, location | `pages/JobDetail/JobHeader.tsx` | Matched | `src/pages/Job.tsx` |
-| Job header menu: rename, close, archive, reopen, client picker | `JobHeader.tsx`, `JobClientPicker.tsx` | Part (d) (`editJobBrief`, `setJobStatus`, `setJobClient`) | |
+| Job header: rename (press the title), archive, view client, client picker | `JobHeader.tsx`, `JobClientPicker.tsx` | Part (d) (`editJobBrief`, `setJobStatus`, `setJobClient`). The kit's `EditableText` is not in `@epicbagel/saas-kit` 1.53.0: needs lifting | |
 | Job brief card and editing (must-haves, nice-to-haves, revisions) | `pages/JobDetail/JobBrief.tsx` | Part (d) (`JobBriefCard`, `editJobBrief`) | |
 | Source tab (the review feed): cards, Yes/No with reasons, grade chips, filters, wave filter | `pages/JobDetail/SourceTab.tsx`, `components/JobCandidateCard.tsx` | Matched | `src/pages/job/ReviewTab.tsx`, `src/people/ReviewCard.tsx` |
 | Review feed: wave summary | `SourceTab.tsx` | Matched with a stand-in (a kit `Callout`); the product's own block needs lifting | `ReviewTab.tsx` |
 | Review feed: tick several and rule out at once, Owner filter | `components/review-queue/` | Part (d) (`CandidateSelectableAvatar`, kit `BatchActionBar`) | |
 | Review feed: voice review assistant | `pages/JobDetail/CandidateReviewAssistant.tsx` | Not allowed: `startCandidateReviewSession` (VOICE_SESSIONS) | |
 | Screen tab: next step, contacted via, rule out, withdrew, filters | `pages/JobDetail/ScreenTab.tsx` | Matched | `src/pages/job/ScreenTab.tsx` |
-| Screen tab: follow-up date | `ScreenTab.tsx` | Part (d) (`updateJobCandidateFollowUp`) | |
+| Screen tab: follow-up date | none: the product's job screen has no such control (`updateJobCandidateFollowUp` is allowed) | Nothing to match | |
 | Board tab | `pages/JobDetail/BoardTab.tsx` | Matched | `src/pages/job/BoardTab.tsx` |
 | Add to other project | `pages/JobDetail/TransferProjectDialog.tsx` | Matched with a stand-in (`src/people/TransferDialog.tsx`); remove-from-this-project is part (d); the dialog needs lifting | |
 | From calls tab | `pages/JobDetail/CallSuggestionsTab.tsx` | Part (e) | |
@@ -70,7 +72,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Contact tab: details, outreach log | `components/candidate-detail/` | Matched | `person/ContactTab.tsx` |
 | Contact tab: set the owner and who knows them | `components/CandidateOwnership.tsx` | Needs lifting (read-only here); `assignCandidate`, `addCandidateRelationship` are allowed | `person/ContactTab.tsx` |
 | Suggested roles, Signals, Outreach, Calls, Audit tabs | `components/candidate-detail/` | Part (d) | |
-| Share a profile with a client | `components/ShareProfileDialog.tsx` | Part (d) (`CandidateShareDialog`, `createProfileShare`) | |
+| Share a profile with a client (a button in the header, not a tab) | `components/ShareProfileDialog.tsx` | Part (d) (`CandidateShareDialog`, `createProfileShare`) | |
 | The dock at the foot (stage, note, Yes/No together) | `components/CandidateDetail.tsx` | Needs lifting; Yes and No only here | `PersonDialog.tsx` |
 | Voice notes | `components/VoiceCapture.tsx` | Not allowed: `startDictationSession` (CREDENTIALS) | |
 | Enrich a profile | `candidate-write-graph.ts` | Not allowed: `enrichCandidate` (PAID_OR_BULK_WORK) | |
@@ -102,9 +104,9 @@ and where it stands here. Keep it true: change a row's status in the commit that
 |---|---|---|---|
 | Clients list, a client (jobs, contacts, activity), add and edit company and contact | `pages/Business.tsx`, `pages/business/` | Part (b) | Only the client picker on New job today |
 | Pitch pages (list, new, edit, sent, revoke, convert to job) | `pages/OutreachPageNew.tsx`, `pages/outreach-page/` | Part (b) (`gtm` module). Asking Kith ATS to find or fill the candidates is not allowed (`createPitchPage` refuses it; `fillPitchPage` is STAFF) | |
-| Placements list and a placement's terms | `pages/placements/` | Part (c) (`updatePlacement`, `PlacementTermsBlock`) | |
+| Placements list (everyone at the placed stage) and a placement's terms | `pages/placements/` | Part (c) (`updatePlacement`) | |
 | Calls: unmatched calls, matched calls, call actions | `pages/Reconcile.tsx` | Part (e). Connecting a call-notes provider is not allowed (`connectCallNotes`, INTEGRATIONS) | |
-| Rules: screening rules, outreach tone, do-not-contact | `pages/Rules.tsx`, `pages/rules/` | Part (f). The recruiter framework is not allowed (`updateRecruiterFramework`, WORKSPACE_SETTINGS) | |
+| Rules: screening rules, outreach tone | `pages/Rules.tsx`, `pages/rules/` | Part (f), to read only. Not allowed: every save on it is `updateRecruiterFramework` (WORKSPACE_SETTINGS) | |
 
 ## Not a workspace's own ATS
 
