@@ -239,10 +239,45 @@ async function boardAndPerson({ page, shot, phone }) {
   await page.click("", "[data-slot=candidate-pipeline-card]");
   await page.waitFor(`document.querySelectorAll("[role=dialog] [role=tab]").length && document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`); // the person, read
   await shot("person", { full: false });
-  for (const tab of ["Career", "Contact"]) { // the person's other tabs
+  for (const tab of ["Suggested roles", "Signals", "Career", "Contact", "Outreach", "Calls", "Audit"]) { // the person's other tabs
     await page.click(tab, "[role=dialog] [role=tab]");
-    await shot(`person-${tab.toLowerCase()}`, { full: false });
+    await page.sleep(700); // the tab's own read
+    await shot(`person-${tab.toLowerCase().replace(" ", "-")}`, { full: false });
   }
+}
+
+// `--people` only: the person with something in every tab (opened from the Review list), and each tab's action pressed once.
+async function personTabs({ page, shot, job }, world) {
+  const tab = name => page.click(name, "[role=dialog] [role=tab]");
+  await page.goto(`${base}/jobs/${job.id}/board`);
+  await page.click("Alexandra Whitfield-Montgomery", "[data-slot=candidate-pipeline-card]");
+  await page.waitFor(`document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`);
+  await tab("Suggested roles");
+  await page.waitForText("she wants to run a team");
+  await shot("person-rich-roles", { full: false });
+  await tab("Signals");
+  await page.waitForText("People often start to look around");
+  await shot("person-rich-signals", { full: false });
+  await tab("Outreach");
+  await page.click("Draft", "[role=dialog] button");
+  await sentBy(page, world, "DraftOutreach");
+  await page.waitFor(`document.querySelector("[role=dialog]").innerText.includes("Worth a short call?") || [...document.querySelectorAll("[role=dialog] textarea")].some(box => box.value.includes("Worth a short call?"))`);
+  await shot("person-rich-outreach", { full: false });
+  await tab("Calls");
+  await page.waitForText("Intro call");
+  await shot("person-rich-calls", { full: false });
+  await tab("Audit");
+  await page.waitForText("Approved");
+  await shot("person-rich-audit", { full: false });
+  if (CLIENTS) {
+    await page.click("Share profile", "[role=dialog] button");
+    await page.waitForText("Share Alexandra Whitfield-Montgomery");
+    await shot("person-share", { full: false });
+    await page.click("Create", "[role=dialog] button");
+    const shared = await sentBy(page, world, "CreateShare");
+    if (shared.candidateId !== "c_3" || shared.jobId !== job.id || shared.isAnonymised !== false) throw new Error(`The profile link was not made as chosen: ${JSON.stringify(shared)}.`);
+  }
+  console.log("opened each of a person's tabs, drafted outreach and made a profile link, and the pretend Kith ATS agrees");
 }
 
 // ─── 2. THE WRITES ──────────────────────────────────────────────────────────
@@ -532,6 +567,7 @@ else for (const size of SIZES) {
       await shot("menu", { full: false });
     } else {
       for (const [flag, write] of Object.entries(WRITES)) if (process.argv.includes(flag)) await write({ page, shot, ...people });
+      if (pretend) await personTabs({ page, shot, ...people }, pretend.world);
       if (pretend) await decide({ page, shot, ...people }, pretend.world);
     }
   } catch (error) {

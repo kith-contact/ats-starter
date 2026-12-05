@@ -116,6 +116,10 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     companies: withPeople ? companies() : [],
     clientContacts: withPeople ? clientContacts() : [],
     pitches: withPeople ? pitches() : [],
+    calls: [{ id: "cl_1", confidence: "HIGH", call: { id: "call_1", title: "Intro call", source: "granola", heldAt: ago(12), summary: "Open to a move for a team lead role.", participants: [{ name: "Alexandra Whitfield-Montgomery", email: "alexandra.wm@example.com" }, { name: "Sam Carter", email: null }] } }],
+    roleChecks: {}, // by call id, once one is started
+    styles: {}, // a job's own outreach style, by channel
+    shares: [], // profile links made
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
     search: null, // the job's search in Kith Sourcing, once started
     shortlists: [],
@@ -169,6 +173,21 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
     RolodexTeam: () => ({ users: list(TEAM) }),
     RolodexSignals: ({ kinds }) => ({ relationshipSignals: list(world.signals.filter(s => s.status === "OPEN" && (!kinds || kinds.includes(s.kind)))) }),
+    // The person view's other tabs (src/people/person/). The rich person (c_3) has something in each; everyone else has nothing.
+    SuggestedRoles: ({ ids }) => ({ candidates: list([{ id: ids[0], roleRecommendations: ids[0] === "c_3" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, reason: "Said on the call she wants to run a team.", job: { id: "job_2" }, jobCandidate: null }] : [] }]) }),
+    PersonSignals: ({ id }) => ({ relationshipSignals: list(world.signals.filter(s => s.candidate?.id === id).map(s => ({ ...s, whatChanged: s.kind === "CANDIDATE_PROMOTED" ? "Promoted to Strategic Account Executive at Shippeo." : "Thirty months in her current role.", whyItMatters: "People often start to look around now.", recommendedAction: "Check in before the quarter ends.", detectedAt: ago(3) }))) }),
+    PersonCalls: ({ id }) => ({ candidate: { id, callLinks: list(id === "c_3" ? world.calls : []) } }),
+    PersonCall: ({ id }) => ({ call: { transcript: null, segments: [{ speaker: "Sam Carter", text: "What would make you move?" }, { speaker: "Alexandra", text: "A team to run, and a base closer to £110k." }], roleCheck: world.roleChecks[id] ?? null } }),
+    OutreachStyles: () => ({ jobCandidate: { job: { id: job.id, outreachStyles: ["EMAIL", "LINKEDIN_NOTE", "LINKEDIN_INMAIL", "WHATSAPP"].map(channel => ({ channel, label: channel, inForce: world.styles[channel] ?? "Short, specific, no hype. One question at the end.", defaultStyle: "Short, specific, no hype. One question at the end.", isCustom: !!world.styles[channel] })) } } }),
+    PersonHistory: ({ id, filter }) => {
+      const entries = (world.people.find(p => p.candidate.id === id) ? [
+        { id: "h_3", kind: "NOTE", occurredAt: ago(1), actor: { label: "Imogen Blake", user: TEAM[1] }, job: { id: job.id, title: job.title }, fromStage: null, toStage: null, decision: null, reason: null, noteText: "Spoke briefly. Open to a call next week.", agentName: null, agentStatus: null },
+        { id: "h_2", kind: "STAGE", occurredAt: ago(3), actor: { label: "Sam Carter", user: ME }, job: { id: job.id, title: job.title }, fromStage: "SOURCED", toStage: "LONGLIST", decision: "YES", reason: "Right tenure / level", noteText: null, agentName: null, agentStatus: null },
+        { id: "h_1", kind: "AGENT", occurredAt: ago(8), actor: null, job: { id: job.id, title: job.title }, fromStage: null, toStage: null, decision: null, reason: null, noteText: null, agentName: "Assessor", agentStatus: "COMPLETED" },
+      ] : []).filter(e => !filter?.category || { DECISIONS: "STAGE", NOTES: "NOTE", SYSTEM: "AGENT" }[filter.category] === e.kind);
+      return { candidate: { id, history: list(entries) } };
+    },
+    PersonShares: ({ ids }) => ({ profileShares: list(world.shares.filter(share => share.candidateId === ids[0])) }),
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
@@ -244,6 +263,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     ReadRoleLink: () => ({ parseBriefUrl: { brief: pitchRole } }),
     DraftPitchMessage: input => ({ draftPitchMessage: { message: `Hi, I put together ${input.candidateCount} people worth considering for your ${input.title} role.` } }),
     UpdatePitch: ({ pitchPageId, role, senderTitle, ...fields }) => ({ updatePitchPage: { pitchPage: Object.assign(world.pitches.find(p => p.id === pitchPageId), fields, { role: { ...role }, sender: { title: senderTitle } }) } }),
+    StartRoleCheck: input => { world.roleChecks[input.callId] = { status: "COMPLETED", matches: [{ grade: "B", reason: "Wants to run a team.", job: { id: "job_2", title: "Head of Revenue Operations" } }] }; return { startCallRoleCheck: { call: { id: input.callId } } }; },
+    UnlinkCall: input => { world.calls = world.calls.filter(link => link.call.id !== input.callId); return { unlinkCallFromCandidate: { call: { id: input.callId } } }; },
+    DraftOutreach: input => ({ draftOutreach: { subject: "A Senior AE role in London", message: `Hi, I am working on a role I think fits what you do today. Worth a short call? (${input.channel})`, tone: "Direct, warm" } }),
+    SetOutreachStyle: input => { world.styles[input.channel] = input.style; return { setOutreachStyle: { job: { id: input.jobId } } }; },
+    CreateShare: input => { const share = { id: `sh_${world.shares.length + 1}`, url: `https://ats.example/p/tok${world.shares.length + 1}`, status: "ACTIVE", isAnonymised: input.isAnonymised, clientNote: input.clientNote, job: input.jobId ? { id: input.jobId } : null, candidateId: input.candidateId }; world.shares.push(share); return { createProfileShare: { profileShare: share } }; },
+    UpdateShare: input => ({ updateProfileShare: { profileShare: Object.assign(world.shares.find(share => share.id === input.profileShareId), { clientNote: input.clientNote }) } }),
     SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
       const p = place(jobCandidateId);
       if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });

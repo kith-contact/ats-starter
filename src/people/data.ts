@@ -262,3 +262,90 @@ export async function transferPlace(placeId: string, jobId: string, expectedVers
 export async function deleteDocument(documentId: string) {
   await gql(`mutation DeleteDocument($input: DeleteCandidateDocumentInput!) { deleteCandidateDocument(input: $input) { deletedCandidateDocumentId } }`, { input: { candidateDocumentId: documentId } });
 }
+
+// ─── THE PERSON VIEW'S OTHER TABS ───────────────────────────────────────────
+/** A role Kith ATS suggests for a person, from what their calls said. `jobCandidate` is their place on it, once they are on it. */
+export interface RoleSuggestion { label: string; score: number | null; reason: string | null; job: { id: string } | null; jobCandidate: { stage: Stage } | null }
+
+/** The roles suggested for a person. */
+export async function loadRoleSuggestions(candidateId: string) {
+  const answer = await gql<{ candidates: { edges: { node: { roleRecommendations: RoleSuggestion[] } }[] } }>(
+    `query SuggestedRoles($ids: [ID!]!) { candidates(filter: { ids: $ids }, first: 1) { edges { node { id roleRecommendations { label score reason job { id } jobCandidate { stage } } } } } }`, { ids: [candidateId] });
+  return answer.candidates.edges[0]?.node.roleRecommendations ?? [];
+}
+
+/** A call the person was on, as Kith ATS matched it to them. */
+export interface CallLink {
+  id: string; confidence: string | null;
+  call: { id: string; title: string | null; source: string | null; heldAt: string | null; summary: string | null; participants: { name: string | null; email: string | null }[] };
+}
+/** The person's calls, newest first. Calls reach Kith ATS from a call-notes service connected there. */
+export const loadCalls = (candidateId: string) =>
+  allPages<CallLink>(async after => (await gql<{ candidate: { callLinks: Connection<CallLink> } | null }>(
+    `query PersonCalls($id: ID!, $after: String) { candidate(id: $id) { id callLinks(first: 50, after: $after) { pageInfo { hasNextPage endCursor } edges { node { id confidence call { id title source heldAt summary participants { name email } } } } } } }`, { id: candidateId, after })).candidate?.callLinks);
+
+export interface RoleCheck { status: "PENDING" | "COMPLETED" | "FAILED"; matches: { job: { id: string; title: string }; grade: Grade; reason: string }[] }
+/** What was said on a call, and whether it has been checked against the open jobs. */
+export async function loadCall(callId: string) {
+  return (await gql<{ call: { transcript: string | null; segments: { speaker: string | null; text: string }[] | null; roleCheck: RoleCheck | null } | null }>(
+    `query PersonCall($id: ID!) { call(id: $id) { transcript segments { speaker text } roleCheck { status matches { grade reason job { id title } } } } }`, { id: callId })).call;
+}
+/** Asks Kith ATS to check a call against the open jobs (a model reads it). `force` checks again. The answer arrives a little later: read the call again. */
+export async function startRoleCheck(callId: string, force: boolean) {
+  await gql(`mutation StartRoleCheck($input: StartCallRoleCheckInput!) { startCallRoleCheck(input: $input) { call { id } } }`, { input: { callId, force } });
+}
+/** Takes a call off a person. The call and its transcript are kept. */
+export async function unlinkCall(callId: string, candidateId: string) {
+  await gql(`mutation UnlinkCall($input: UnlinkCallFromCandidateInput!) { unlinkCallFromCandidate(input: $input) { call { id } } }`, { input: { callId, candidateId } });
+}
+
+export type OutreachChannel = "EMAIL" | "LINKEDIN_NOTE" | "LINKEDIN_INMAIL" | "WHATSAPP";
+/** How a job's outreach on one channel should read: the style in force, the default, and whether the job has its own. */
+export interface OutreachStyle { channel: OutreachChannel; label: string; inForce: string; defaultStyle: string; isCustom: boolean }
+/** The styles of the job a place is on. */
+export async function loadOutreachStyles(placeId: string) {
+  return (await gql<{ jobCandidate: { job: { outreachStyles: OutreachStyle[] } } | null }>(
+    `query OutreachStyles($id: ID!) { jobCandidate(id: $id) { job { id outreachStyles { channel label inForce: style defaultStyle isCustom } } } }`, { id: placeId })).jobCandidate?.job.outreachStyles ?? [];
+}
+/** Asks Kith ATS to draft a message to a person about the job (a model writes it). Nothing is sent. */
+export async function draftOutreach(placeId: string, channel: OutreachChannel) {
+  return (await gql<{ draftOutreach: { subject: string; message: string; tone: string } }>(
+    `mutation DraftOutreach($input: DraftOutreachInput!) { draftOutreach(input: $input) { subject message tone } }`, { input: { jobCandidateId: placeId, channel } })).draftOutreach;
+}
+/** Sets how a job's outreach on a channel should read. Null goes back to the default. */
+export async function setOutreachStyle(jobId: string, channel: OutreachChannel, style: string | null) {
+  await gql(`mutation SetOutreachStyle($input: SetOutreachStyleInput!) { setOutreachStyle(input: $input) { job { id } } }`, { input: { jobId, channel, style } });
+}
+
+/** One thing that happened to a person: a stage move or a decision (STAGE), a note (NOTE), or something an agent did (AGENT). */
+export interface HistoryEntry {
+  id: string; kind: "STAGE" | "NOTE" | "AGENT"; occurredAt: string;
+  actor: { label: string | null; user: { id: string } | null } | null;
+  job: { id: string; title: string } | null;
+  fromStage: Stage | null; toStage: Stage | null; decision: Decision | null; reason: string | null; noteText: string | null; agentName: string | null; agentStatus: string | null;
+}
+/** What has happened to a person on every job, newest first: one page of 50, and how many there are in all. */
+export async function loadHistory(candidateId: string, category: "DECISIONS" | "NOTES" | "SYSTEM" | null, after: string | null = null) {
+  const history = (await gql<{ candidate: { history: Connection<HistoryEntry> & { totalCount: number } } | null }>(
+    `query PersonHistory($id: ID!, $filter: AuditFilter, $after: String) { candidate(id: $id) { id history(filter: $filter, first: 50, after: $after) { totalCount pageInfo { hasNextPage endCursor } edges { node { id kind occurredAt actor { label user { id } } job { id title } fromStage toStage decision reason noteText agentName agentStatus } } } } }`,
+    { id: candidateId, filter: category ? { category } : null, after })).candidate?.history;
+  return { entries: (history?.edges ?? []).map(edge => edge.node), total: history?.totalCount ?? 0, next: history?.pageInfo.hasNextPage ? history.pageInfo.endCursor : null };
+}
+
+/** A link that shows a person's profile to a client. Kith ATS serves the page at `url`. */
+export interface ProfileShare { id: string; url: string; status: string; isAnonymised: boolean; clientNote: string | null; job: { id: string } | null }
+const SHARE = `id url status isAnonymised clientNote job { id }`;
+/** The links already made for a person. */
+export const loadShares = (candidateId: string) =>
+  allPages<ProfileShare>(async after => (await gql<{ profileShares: Connection<ProfileShare> }>(
+    `query PersonShares($ids: [ID!]!, $after: String) { profileShares(filter: { candidateIds: $ids }, first: 200, after: $after) { pageInfo { hasNextPage endCursor } edges { node { ${SHARE} } } } }`, { ids: [candidateId], after })).profileShares);
+/** Makes a link to a person's profile, named or blind (which cannot be changed after), with a note for the client. */
+export async function createShare(candidateId: string, jobId: string | undefined, isAnonymised: boolean, clientNote: string) {
+  return (await gql<{ createProfileShare: { profileShare: ProfileShare } }>(
+    `mutation CreateShare($input: CreateProfileShareInput!) { createProfileShare(input: $input) { profileShare { ${SHARE} } } }`, { input: { candidateId, jobId, isAnonymised, clientNote: clientNote.trim() || null } })).createProfileShare.profileShare;
+}
+/** Changes the note on a link already made. */
+export async function updateShare(profileShareId: string, clientNote: string) {
+  return (await gql<{ updateProfileShare: { profileShare: ProfileShare } }>(
+    `mutation UpdateShare($input: UpdateProfileShareInput!) { updateProfileShare(input: $input) { profileShare { ${SHARE} } } }`, { input: { profileShareId, clientNote: clientNote.trim() || null } })).updateProfileShare.profileShare;
+}
