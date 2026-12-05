@@ -41,7 +41,8 @@ const OAUTH_CLIENT_ID = (process.env.KITH_OAUTH_CLIENT_ID || "").trim();
 const OAUTH = !!OAUTH_CLIENT_ID;
 const OAUTH_CLIENT_SECRET = (process.env.KITH_OAUTH_CLIENT_SECRET || "").trim();
 const OAUTH_ISSUER = (process.env.KITH_OAUTH_ISSUER || "").trim().replace(/\/+$/, "");
-const OAUTH_SCOPES = (process.env.KITH_OAUTH_SCOPES || "").trim() || "openid profile email";
+// `offline_access` is what asks for a refresh token, so a session outlives the day an access token lasts.
+const OAUTH_SCOPES = (process.env.KITH_OAUTH_SCOPES || "").trim() || "openid profile email offline_access";
 const SESSION_SECRET = process.env.SESSION_SECRET || "";
 /** The app's public origin. The sign-in service sends people back to <APP_URL>/api/auth/callback. */
 const APP_URL = originOf((process.env.APP_URL || "").trim());

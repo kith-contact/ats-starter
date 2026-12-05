@@ -255,7 +255,7 @@ async function run() {
     check("with a PKCE S256 challenge", asked.code_challenge_method === "S256" && /^[\w-]{43}$/.test(asked.code_challenge), asked.code_challenge);
     check("with an unguessable state", /^[\w-]{40,}$/.test(asked.state), asked.state);
     check("with `resource` set to the Kith ATS origin", asked.resource === new URL(ats.endpoint).origin, asked.resource);
-    check("with the client id, the callback address and scope `openid profile email`", asked.response_type === "code" && asked.client_id === clientId && asked.redirect_uri === `${appUrl}/api/auth/callback` && asked.scope === "openid profile email", JSON.stringify(asked));
+    check("with the client id, the callback address and scope `openid profile email offline_access`", asked.response_type === "code" && asked.client_id === clientId && asked.redirect_uri === `${appUrl}/api/auth/callback` && asked.scope === "openid profile email offline_access", JSON.stringify(asked));
     const stateLine = jar.linesFor("ats_signin").at(-1) || "";
     check("the state cookie is short-lived, HttpOnly, SameSite=Lax, Path=/ and has no Domain", flags(stateLine).includes("httponly") && flags(stateLine).includes("samesite=lax") && flags(stateLine).includes("path=/") && flags(stateLine).includes("max-age=600") && !/domain/i.test(stateLine), stateLine);
     check("the state cookie does not show the state or the client secret", !stateLine.includes(asked.state) && !stateLine.includes(clientSecret));
