@@ -1,5 +1,6 @@
 // Reads kith.config.json: who the app is for, what it does, its name and
-// colour, and its own words for the pipeline stages. server.mjs and
+// colour, its own words for the pipeline stages, where its code lives and
+// whether it is still the starting version. server.mjs and
 // vite.config.ts both read it through here, so the server and the pages agree.
 //
 // Nothing in that file can stop the app. A missing file, a file that is not
@@ -14,6 +15,8 @@ export const DEFAULT_CONFIG = {
   modules: ["hiring", "clients"],
   brand: { name: "My ATS", colour: null, logoUrl: null },
   stages: {},
+  repo: null,
+  vanilla: true,
 };
 
 const words = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
@@ -30,6 +33,12 @@ function hex(value) {
 function picture(value) {
   const url = words(value, 500);
   return /^https:\/\/[^\s"'<>]+$/.test(url) || /^\/(?!\/)[^\s"'<>\\]*$/.test(url) ? url : null;
+}
+
+/** "owner/name" from "owner/name" or the repository's GitHub address. Anything else is no repository. */
+function repository(value) {
+  const [, owner, name] = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/.exec(words(value, 200)) || [];
+  return owner && name && !/^\.+$/.test(name) ? `${owner}/${name}` : null;
 }
 
 /** Turns whatever the file held into a config with every field present and of the right kind. */
@@ -50,6 +59,9 @@ export function checkConfig(value) {
     modules: modules.length ? modules : [...DEFAULT_CONFIG.modules],
     brand: { name: words(brand.name, 60) || DEFAULT_CONFIG.brand.name, colour: hex(brand.colour), logoUrl: picture(brand.logoUrl) },
     stages,
+    repo: repository(file.repo),
+    // Only `false` says the app has been made its own. A missing or odd value leaves the starting call-out up.
+    vanilla: file.vanilla !== false,
   };
 }
 

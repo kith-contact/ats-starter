@@ -19,6 +19,13 @@ export interface KithConfig {
   };
   /** This app's own word for a stage, by the stage's id in Kith ATS: { "SHORTLISTED": "Put forward" }. */
   stages: { [stageId: string]: string | undefined };
+  /** The GitHub repository this app's code lives in, as "owner/name", or null when the app has not been told. Kith's builder writes it. Never a secret. */
+  repo: string | null;
+  /**
+   * True while the app is still the starting version, which keeps the "make it yours in Claude Code"
+   * call-out and the "Vanilla" tag up (src/StartInClaude.tsx). Set it to false after the first real change.
+   */
+  vanilla: boolean;
 }
 
 export const MODULES: Module[];
