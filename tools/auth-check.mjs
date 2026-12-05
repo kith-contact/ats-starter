@@ -491,9 +491,11 @@ async function run() {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-  check("values of the wrong kind read as the defaults", [null, [], "x", 7, { mode: "other", modules: "hiring", brand: [], stages: [] }, { modules: ["nope"], brand: { name: "  ", colour: "red", logoUrl: "javascript:alert(1)" } }].every(value => JSON.stringify(checkConfig(value)) === JSON.stringify(DEFAULT_CONFIG)));
-  const set = checkConfig({ version: 1, mode: "in-house", modules: ["gtm", "hiring", "nope", "gtm"], brand: { name: " Acme Talent ", colour: "#ABC", logoUrl: "/logo.svg" }, stages: { SHORTLISTED: "Put forward", HIRED: "", MADE_UP: "Kept but never used", "not an id": "x", OFFERED: 3 } });
-  check("good values are kept, tidied", JSON.stringify(set) === JSON.stringify({ version: 1, mode: "in-house", modules: ["hiring", "gtm"], brand: { name: "Acme Talent", colour: "#aabbcc", logoUrl: "/logo.svg" }, stages: { SHORTLISTED: "Put forward", MADE_UP: "Kept but never used" } }), JSON.stringify(set));
+  check("values of the wrong kind read as the defaults", [null, [], "x", 7, { mode: "other", modules: "hiring", brand: [], stages: [] }, { modules: ["nope"], brand: { name: "  ", colour: "red", logoUrl: "javascript:alert(1)" }, repo: "not a repo", vanilla: "no" }, { repo: "https://example.com/acme/ats" }, { repo: "acme/ats/extra" }, { repo: ["acme/ats"] }].every(value => JSON.stringify(checkConfig(value)) === JSON.stringify(DEFAULT_CONFIG)));
+  const set = checkConfig({ version: 1, mode: "in-house", modules: ["gtm", "hiring", "nope", "gtm"], brand: { name: " Acme Talent ", colour: "#ABC", logoUrl: "/logo.svg" }, stages: { SHORTLISTED: "Put forward", HIRED: "", MADE_UP: "Kept but never used", "not an id": "x", OFFERED: 3 }, repo: " https://github.com/acme/talent-ats.git ", vanilla: false });
+  check("good values are kept, tidied", JSON.stringify(set) === JSON.stringify({ version: 1, mode: "in-house", modules: ["hiring", "gtm"], brand: { name: "Acme Talent", colour: "#aabbcc", logoUrl: "/logo.svg" }, stages: { SHORTLISTED: "Put forward", MADE_UP: "Kept but never used" }, repo: "acme/talent-ats", vanilla: false }), JSON.stringify(set));
+  check("a repository is kept as owner/name, however it was written", ["acme/talent-ats", "https://github.com/acme/talent-ats", "https://github.com/acme/talent-ats/"].every(repo => checkConfig({ repo }).repo === "acme/talent-ats"));
+  check("only `false` says the app is no longer vanilla", checkConfig({ vanilla: false }).vanilla === false && [true, null, 0, "false", undefined].every(vanilla => checkConfig({ vanilla }).vanilla === true));
   check("the file in this project is the default", JSON.stringify(loadConfig()) === JSON.stringify(DEFAULT_CONFIG));
 
   // ── The page rules are written twice and must not drift ──

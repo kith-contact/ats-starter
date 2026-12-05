@@ -28,6 +28,11 @@ who the app is for and what it does:
 - `stages`: the recruiter's own word for a stage, by its id:
   `{ "SHORTLISTED": "Put forward" }`. It wins over the word in
   `src/stages.ts`. An id that is not one of the eleven is ignored.
+- `repo`: the GitHub repository this code lives in, as `"owner/name"`, or
+  `null`. Kith's builder writes it. The first screen's call-out links to it
+  and names it in the prompt it copies.
+- `vanilla`: `true` while the app is still the starting version. See "The
+  first screen's call-out".
 
 If the app was made with Kith's builder, the file is already filled in: do not
 ask what it answers. If it still holds the defaults (agency, hiring and
@@ -35,6 +40,26 @@ clients, "My ATS"), ask the recruiter the one question, agency or in-house,
 and set `mode`. Change the file, not the code that reads it, and never put a
 secret in it: it is committed. After changing it, stop and start `pnpm start`
 (or build again); `pnpm dev` reloads the pages by itself.
+
+## The first screen's call-out
+
+A new app opens with "This is your first draft. Make it yours in Claude Code."
+at the top of the first screen, a "Vanilla" tag beside the app's name, and
+"Build with Claude Code" at the foot of the menu. They tell the recruiter how
+to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
+`src/StartInClaude.tsx`.
+
+- **When you ship your first real change to the app, set `"vanilla": false`
+  in `kith.config.json` in the same commit.** The app is then no longer
+  vanilla, and the call-out, the tag and the menu entry go by themselves. Say
+  in one line that you did it. A change to `kith.config.json` alone (a name, a
+  colour, a stage word) is not a first change: leave it `true`.
+- If the recruiter wants the call-out back, set it to `true` again.
+- It is theirs to restyle or remove. To remove it for good, delete the file
+  and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`,
+  and `startInClaude` in `tools/check.mjs`.
+- The prompt it copies holds the repository's name and the page's own address
+  and nothing else. Never add a key, a token or a password to it.
 
 ## Two ways to sign in
 
@@ -67,6 +92,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (menu at the side, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
+| `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs with a count per stage, and "New job". The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | A job's pipeline board, with a move and a person dialog. The pattern for a read, a write and a failed write. |
