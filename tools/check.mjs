@@ -54,6 +54,8 @@ const SCREENS = [
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
   { name: "placements", path: "/placements", ready: PLACEMENT_LIST, also: placements },
   { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
+  { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
+  { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
   // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
   ...(CLIENTS ? [
@@ -67,6 +69,37 @@ const SCREENS = [
     { name: "pitch-edit", path: ({ pitch }) => pitch && `/clients/pitches/${pitch.id}/edit`, ready: "#role-title", also: pitchEdit },
   ] : []),
 ];
+
+// Calls and Rules (src/pages/calls/, src/pages/rules/). With `--people`: a call in the inbox is dismissed, the matched
+// calls are shown, a suggestion from a call is dismissed on the job, and the Rules screen is checked to offer no way to save.
+async function calls({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Dismiss", "button");
+  if ((await sentBy(page, world, "DismissCall")).unmatchedCallId !== "uc_1") throw new Error("Dismissing a call did not name the call pressed.");
+  await page.click("Matched", "button, [role=tab]");
+  await page.waitForText("Link another person");
+  await shot("calls-matched", { full: false });
+  console.log("dismissed a call from the inbox and opened the matched calls, and the pretend Kith ATS agrees");
+}
+async function fromCalls({ page, phone, world, job }) {
+  if (!world || phone) return;
+  await page.click("Dismiss", "[data-slot=candidate-review-card] button");
+  const dismissed = await sentBy(page, world, "DismissCallSuggestion");
+  if (dismissed.jobId !== job.id || dismissed.candidateId !== "c_20" || dismissed.callId !== "call_2") throw new Error(`The suggestion was not dismissed as pressed: ${JSON.stringify(dismissed)}.`);
+  await page.click("Dismissed", "button");
+  await page.click("Restore", "button");
+  await sentBy(page, world, "ReopenCallSuggestion");
+  console.log("dismissed a suggestion from a call and restored it, and the pretend Kith ATS agrees");
+}
+async function rules({ page, shot, world }) {
+  if (!world) return;
+  const offered = await page.evaluate(`[...document.querySelectorAll("main button, main input, main textarea, [data-slot=sidebar-inset] textarea, [data-slot=sidebar-inset] input")].map(e => e.innerText || e.tagName).filter(text => /save|add|remove|INPUT|TEXTAREA/i.test(text))`);
+  if (offered.length) throw new Error(`The Rules screen offers a change it cannot save: ${JSON.stringify(offered)}.`);
+  const link = await page.evaluate(`[...document.querySelectorAll("a")].find(a => a.innerText.includes("Edit rules in Kith ATS"))?.getAttribute("href") ?? null`);
+  if (!link?.endsWith("/rules")) throw new Error(`"Edit rules in Kith ATS" opens ${link}.`);
+  await page.click("Outreach tone", "[role=tab]");
+  await shot("rules-tone", { full: false });
+}
 
 // Placements (src/pages/placements/). With `--people` it opens the placement with no terms yet, fills some in and saves.
 async function placements({ page, shot, phone, world }) {

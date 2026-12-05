@@ -31,6 +31,9 @@ contact" from a few typed words.
 **Placements** is everyone you have placed, with the start date, fee and
 owner of each.
 
+**Calls** is the inbox of call transcripts to match to a person (calls arrive
+from a call-notes service connected in Kith ATS).
+
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.
 

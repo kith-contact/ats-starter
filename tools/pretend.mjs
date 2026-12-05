@@ -122,6 +122,17 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     roleChecks: {}, // by call id, once one is started
     styles: {}, // a job's own outreach style, by channel
     shares: [], // profile links made
+    // Calls: two waiting to be matched (one with a guess, one with only a name from the call) and one matched already.
+    unmatchedCalls: withPeople ? [
+      { id: "uc_1", title: "Intro: Priya / Sam", preview: "Talked through her move from Transporeon.", summary: "Open to enterprise roles in London from March.", participants: [{ name: "Priya Raman", email: "priya@example.com" }, { name: "Sam Carter", email: null }], heldAt: ago(1), source: "granola", suggestedCandidates: [{ id: "c_1", name: "Priya Raman", currentTitle: "Enterprise Account Executive", currentCompany: "Flexport", location: "London", photoUrl: null, linkedinUrl: null }], isOwnedByViewer: true, owner: ME, suggestedPerson: null },
+      { id: "uc_2", title: null, preview: null, summary: null, participants: [{ name: null, email: "h.okonkwo@example.com" }], heldAt: ago(3), source: "fathom", suggestedCandidates: [], isOwnedByViewer: false, owner: TEAM[1], suggestedPerson: { name: "H Okonkwo", email: "h.okonkwo@example.com" } },
+    ] : [],
+    callsEverArrived: withPeople,
+    callSuggestions: withPeople ? [
+      { candidate: { id: "c_20", name: "Maya Chen", currentTitle: "VP Sales", currentCompany: "Northwind", location: "London", photoUrl: null, linkedinUrl: null, email: null, favouritedAt: null }, call: { id: "call_2", heldAt: ago(12) }, grade: "B", reason: "Has sold visibility software to UK retailers.", suggestedAction: "Ask whether she would step back into an IC role.", blockers: ["Earn-out until 2027"], status: "OPEN", dismissedAt: null },
+      { candidate: { id: "c_21", name: "Sam Oyelaran", currentTitle: null, currentCompany: null, location: null, photoUrl: null, linkedinUrl: null, email: null, favouritedAt: null }, call: { id: "call_3", heldAt: ago(30) }, grade: "C", reason: null, suggestedAction: null, blockers: [], status: "DISMISSED", dismissedAt: ago(2) },
+    ] : [],
+    rules: withPeople ? { criteria: [{ name: "Sold to enterprise buyers", weight: "MUST_HAVE", signal: "named six-figure deals" }, { name: "Stayed two years or more somewhere", weight: "IMPORTANT", signal: null }, { name: "Logistics or supply chain", weight: "NICE_TO_HAVE", signal: null }], redFlags: [{ name: "Job hopping", pattern: "three roles in three years" }], voiceGuide: "Plain and brief. First names. One question at the end.", outreachTones: [{ channel: "EMAIL", tone: "Three short paragraphs. Open with something they did." }] } : null,
     storage: "", // where a file's bytes go: tools/check.mjs points it at the pretend Kith ATS, which keeps what it is sent
     jobDocuments: withPeople ? [{ id: "jd_1", filename: "Senior AE job spec.pdf", kind: "SPEC", sizeBytes: 182044, summary: "The role, the team and the buyer it sells to.", isProcessing: false, uploadedAt: ago(41), downloadUrl: "https://storage.example/jd_1?signed=1" }] : [],
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
@@ -195,6 +206,13 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     PersonShares: ({ ids }) => ({ profileShares: list(world.shares.filter(share => share.candidateId === ids[0])) }),
     JobDocuments: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
     JobDocumentLink: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
+    // Calls (src/pages/calls/) and Rules (src/pages/rules/)
+    UnmatchedCalls: ({ filter }) => ({ unmatchedCalls: { ...list(world.unmatchedCalls.filter(call => (filter?.hasSuggestedCandidates == null || call.suggestedCandidates.length > 0 === filter.hasSuggestedCandidates) && (!filter?.sources || filter.sources.includes(call.source)) && (!filter?.search || `${call.title} ${call.participants.map(p => p.name).join(" ")}`.toLowerCase().includes(filter.search.toLowerCase())))), hasAnyCallArrived: world.callsEverArrived } }),
+    MatchedCalls: () => ({ calls: list(world.calls.map(link => ({ ...link.call, preview: link.call.summary, links: list([{ candidate: { id: "c_3", name: "Alexandra Whitfield-Montgomery" } }]) }))) }),
+    UnmatchedCallTranscript: () => ({ unmatchedCall: { transcript: "A short call.", segments: [{ speaker: "Sam Carter", text: "Thanks for making time." }] } }),
+    CallPeople: ({ search }) => ({ candidates: list(everyone().filter(c => c.name.toLowerCase().includes(search.toLowerCase()))) }),
+    JobCallSuggestions: () => ({ job: { id: job.id, callSuggestions: list(world.callSuggestions) } }),
+    Rules: () => ({ viewer: { recruiterFramework: world.rules } }),
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
@@ -287,6 +305,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     AddContactFromCv: input => { const candidate = somebody(40 + world.contacts.length, input.filename.replace(/\.[a-z]+$/i, ""), { source: "cv" }).candidate; world.contacts.push(candidate); return { addCandidateFromCv: { wasCreated: true, candidate } }; },
     AddJobDocument: input => { const document = { id: `jd_${world.jobDocuments.length + 1}`, filename: input.filename, kind: input.kind, sizeBytes: null, summary: "Read and merged into the brief.", isProcessing: false, uploadedAt: ago(0), downloadUrl: null }; world.jobDocuments.push(document); return { addJobDocument: { document } }; },
     DeleteJobDocument: input => { world.jobDocuments = world.jobDocuments.filter(document => document.id !== input.documentId); return { deleteJobDocument: { deletedJobDocumentId: input.documentId } }; },
+    AttachCall: input => { world.unmatchedCalls = world.unmatchedCalls.filter(call => call.id !== input.unmatchedCallId); return { attachUnmatchedCall: { unmatchedCall: { id: input.unmatchedCallId, status: "ATTACHED" } } }; },
+    AttachCallToNew: input => { world.unmatchedCalls = world.unmatchedCalls.filter(call => call.id !== input.unmatchedCallId); return { attachUnmatchedCallToNewCandidate: { unmatchedCall: { id: input.unmatchedCallId, status: "ATTACHED" } } }; },
+    DismissCall: input => { world.unmatchedCalls = world.unmatchedCalls.filter(call => call.id !== input.unmatchedCallId); return { dismissUnmatchedCall: { unmatchedCall: { id: input.unmatchedCallId, status: "DISMISSED" } } }; },
+    LinkCall: () => ({ linkCallToCandidate: { callLink: { id: "cl_9" } } }),
+    DismissCallSuggestion: input => ({ dismissJobCallSuggestion: { suggestion: Object.assign(world.callSuggestions.find(s => s.candidate.id === input.candidateId), { status: "DISMISSED", dismissedAt: ago(0) }) } }),
+    ReopenCallSuggestion: input => ({ reopenJobCallSuggestion: { suggestion: Object.assign(world.callSuggestions.find(s => s.candidate.id === input.candidateId), { status: "OPEN", dismissedAt: null }) } }),
     SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
       const p = place(jobCandidateId);
       if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });

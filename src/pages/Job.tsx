@@ -1,6 +1,7 @@
 // One job: who it is for, and its people three ways.
 //
 //   Review   the queue waiting for a Yes or No          src/pages/job/ReviewTab.tsx
+//   From calls  people a call suggests for the job      src/pages/job/FromCallsTab.tsx
 //   Screen   the people being worked, longlist to offer  src/pages/job/ScreenTab.tsx
 //   Placements  the people placed, and their terms       src/pages/placements/PlacementsList.tsx
 //   Board    everyone, a column for each stage           src/pages/job/BoardTab.tsx
@@ -23,7 +24,7 @@ import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { gql, useLoad } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { KithSourcing } from "../KithSourcing";
-import { decidePlace, loadPlaces, movePlace, recordContact, type Place, type Teammate } from "../people/data";
+import { decidePlace, loadPlaces, movePlace, recordContact, type Person, type Place, type Teammate } from "../people/data";
 import { PersonDialog } from "../people/PersonDialog";
 import { TransferDialog } from "../people/TransferDialog";
 import type { Work } from "../people/work";
@@ -31,6 +32,7 @@ import { stageLabel } from "../stages";
 import { BoardTab } from "./job/BoardTab";
 import { filterSchema, placesRequest, type Filters, type View, type Wave } from "./job/filters";
 import { DocumentsTab } from "./job/DocumentsTab";
+import { FromCallsTab } from "./job/FromCallsTab";
 import { JobActions } from "./job/JobActions";
 import { BRIEF_FIELDS, JobBrief } from "./job/JobBrief";
 import { ReviewTab } from "./job/ReviewTab";
@@ -73,12 +75,14 @@ export function JobPage() {
   /** The Placements tab is a list of its own: it reads its own people, and the three views above are not shown. */
   const placements = tab === "placements";
   const documents = tab === "docs";
+  const fromCalls = tab === "calls";
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<View, Filters>>({ review: {}, screen: {}, board: {} });
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<Place | null>(null);
   const [transferring, setTransferring] = useState<Place | null>(null);
+  const [openPerson, setOpenPerson] = useState<Person | null>(null); // someone opened who has no place on the job yet (From calls)
 
   const header = useLoad(() => loadJob(jobId), [jobId]);
   const sought = useSettled(search);
@@ -152,26 +156,28 @@ export function JobPage() {
       {job ? <KithSourcing jobId={job.id} blank={job.pipelineSummary?.total === 0} /> : null}
       {notFound ? null : (
         <>
-          <PageTabs<View | "placements" | "docs">
+          <PageTabs<View | "placements" | "docs" | "calls">
             ariaLabel="This job's people"
             layout="scroll" // four tabs do not fit a phone at equal widths
-            value={placements ? "placements" : documents ? "docs" : view}
+            value={placements ? "placements" : documents ? "docs" : fromCalls ? "calls" : view}
             onValueChange={next => navigate(`/jobs/${jobId}/${next}`)}
             items={[
               { value: "review", label: "Review", badge: job?.toReview.totalCount ? <CountBadge value={job.toReview.totalCount} /> : undefined },
+              { value: "calls", label: "From calls" },
               { value: "screen", label: "Screen" },
               { value: "placements", label: "Placements" },
               { value: "board", label: "Board" },
               { value: "docs", label: "Documents" },
             ]}
           />
-          {placements ? <PlacementsList jobId={jobId} /> : documents ? <DocumentsTab jobId={jobId} onChanged={() => void header.reload()} /> : view === "review" ? (
+          {placements ? <PlacementsList jobId={jobId} /> : fromCalls ? <FromCallsTab jobId={jobId} onOpenPerson={setOpenPerson} onChanged={() => void refresh()} /> : documents ? <DocumentsTab jobId={jobId} onChanged={() => void header.reload()} /> : view === "review" ? (
             <ReviewTab {...tabProps} wave={header.data?.waves.find(wave => wave.id === filters.review.wave)} cleared={!!job?.pipelineSummary?.total && job.toReview.totalCount === 0} onGoToScreen={() => navigate(`/jobs/${jobId}/screen`)} />
           ) : view === "screen" ? <ScreenTab {...tabProps} /> : <BoardTab {...tabProps} />}
         </>
       )}
       {transferring ? <TransferDialog place={transferring} fromJobId={jobId} onDone={() => void refresh()} onClose={() => setTransferring(null)} /> : null}
       {open && job ? <PersonDialog candidate={open.candidate} job={job} onChanged={() => void refresh()} onClose={() => setOpen(null)} /> : null}
+      {openPerson && job ? <PersonDialog candidate={openPerson} job={job} onChanged={() => void refresh()} onClose={() => setOpenPerson(null)} /> : null}
     </PageShell>
   );
 }
