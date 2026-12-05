@@ -27,6 +27,7 @@ import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
+import { KithSourcing } from "../KithSourcing";
 import { STAGES, stageLabel, type Stage } from "../stages";
 
 type Grade = "A" | "B" | "C" | "REJECT";
@@ -127,6 +128,8 @@ export function JobPage() {
       {problem || notFound ? (
         <Alert variant="destructive"><AlertDescription>{problem || "This job is not in your Kith ATS account."}</AlertDescription></Alert>
       ) : null}
+      {/* Kith Sourcing for this job: "Connect" while nobody is on it, then "Start a search" and how the search stands (see src/KithSourcing.tsx). */}
+      {job && data ? <KithSourcing jobId={job.id} blank={data.people.length === 0} /> : null}
       {notFound ? null : (
         <CandidatePipelineBoard<Place>
           columns={columns}

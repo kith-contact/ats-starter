@@ -14,6 +14,9 @@ The first thing you see after signing in is a call-out headed "This is your
 first draft. Make it yours in Claude Code." It is the answer to "what do I do
 now?": see "Your first change" below.
 
+Below it, while you have no jobs, is "Connect Kith Sourcing": see "Kith
+Sourcing" below.
+
 It is made to be extended by an AI coding assistant. Open this folder in one
 and say what you want: "add a screen that lists everyone I have placed". The
 assistant's instructions are in `AGENTS.md`.
@@ -104,6 +107,30 @@ and "Build with Claude Code" in the menu bring it back. Once the
 app has had its first real change, `"vanilla": false` in `kith.config.json`
 retires all three (your assistant is told to set it). It is one file,
 `src/StartInClaude.tsx`, and it is yours to restyle or delete.
+
+## Kith Sourcing
+
+Kith Sourcing finds people for a job: it reads the job's brief and delivers
+them to the job in shortlists. Your workspace connects it once.
+
+- **The prompt.** Until it is connected, the app says so where there is
+  nothing else to look at: the jobs screen with no jobs, and a job with
+  nobody on it. If `kith.config.json` lists `"sourcing"` in `modules`, it
+  also sits above your jobs. "Not now" hides it in that browser.
+- **Connecting.** A workspace admin presses "Connect Kith Sourcing". It opens
+  Kith ATS, which names the workspace it will connect. They press Connect
+  once and Kith ATS brings them back. Anyone else sees "Copy link for your
+  admin" instead.
+- **Why it leaves the app to connect.** This app's code is yours to change,
+  so Kith ATS does not let it make or break the connection: only a person,
+  in Kith ATS, can. The link holds no key and no return address.
+- **After that.** A job with no search offers "Start a search". Once it has
+  one, the job says how the search stands, with "View in Kith Sourcing". If
+  the connection breaks, an admin sees "Kith Sourcing needs reconnecting".
+
+It is one file, `src/KithSourcing.tsx`, and it is yours to restyle or delete.
+`node tools/check.mjs --sourcing` tries every state of it against a pretend
+Kith ATS, after `pnpm build`, with no account.
 
 ## Build a desk with Claude
 

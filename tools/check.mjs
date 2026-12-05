@@ -6,6 +6,7 @@
 //   node tools/check.mjs              (in another: signs in with the password and looks. Changes nothing.)
 //   node tools/check.mjs --move       (also moves one person a stage and back)
 //   node tools/check.mjs --new-job    (also opens a job with the New job form, then archives it)
+//   node tools/check.mjs --sourcing   (the "Connect Kith Sourcing" prompt alone, against a pretend Kith ATS: needs only `pnpm build`)
 //
 // The two flags change real records, each read back from the API. Use them on
 // a test workspace, not on a recruiter's live one.
@@ -25,6 +26,8 @@
 // That cookie is the person's sign-in: keep it out of .env, files and chat.
 // (`pnpm check:auth` tries sign-in itself, against a pretend Kith, with no browser.)
 import { fileURLToPath } from "node:url";
+import { loadConfig } from "../config.mjs";
+import { fakeAts, startApp } from "./auth-check.mjs";
 import { launch } from "./browser.mjs";
 
 // ─── 1. THE SCREENS ─────────────────────────────────────────────────────────
@@ -41,7 +44,7 @@ const SCREENS = [
 // prompt with nothing secret in it, hides, stays hidden after a reload, and comes back from the menu.
 // It is gone once kith.config.json says "vanilla": false. If you delete the call-out, delete this too.
 async function startInClaude({ page, shot, phone }) {
-  const CALL_OUT = "[data-slot=feature-empty-state]";
+  const CALL_OUT = "[data-slot=feature-empty-state]:not(.kith-sourcing)"; // the sourcing prompt can be one too
   const shown = () => page.evaluate(`Boolean(document.querySelector("${CALL_OUT}"))`);
   if (!(await shown())) { console.log("skipped the Claude Code call-out: this app is no longer vanilla, or this browser has hidden it"); return; }
   // Headless Chromium will not copy without being asked twice, so the check stands in for the clipboard and reads what it was given.
@@ -128,7 +131,168 @@ async function newJob({ page, shot }) {
   await ask(page, `mutation { setJobStatus(input: { jobId: "${id}", status: ARCHIVED }) { job { id } } }`); // put the test job away
 }
 
-// ─── 3. THE CHECK ITSELF ────────────────────────────────────────────────────
+// ─── 3. KITH SOURCING ───────────────────────────────────────────────────────
+// `--sourcing` tries the "Connect Kith Sourcing" prompt (src/KithSourcing.tsx) in every state it has.
+// A real workspace is in one state, so this starts its own copy of the built app against a pretend
+// Kith ATS (the one `pnpm check:auth` uses) and changes what that says. It needs no account and
+// changes nothing real. If you delete the prompt, delete this part and its line in part 4.
+const PROMPT = ".kith-sourcing"; // large it is the kit's feature-empty-state, small its connect-prompt
+
+/** A pretend workspace: one job at most, nobody on it, and whatever `world` says about Kith Sourcing. */
+function pretendWorkspace() {
+  const job = { id: "job_1", title: "Head of Sales", location: "London, hybrid", createdAt: "2026-01-05T09:00:00Z", client: null, pipelineSummary: { total: 0, lastChangedAt: null, stages: [] }, briefRevision: 1 };
+  const list = rows => ({ edges: rows.map(node => ({ node })), pageInfo: { hasNextPage: false, endCursor: null } });
+  const world = {
+    hasJob: false,
+    people: [],
+    connection: { status: "DISCONNECTED", isConfigured: true, viewerCanManage: true, error: null, workspaceName: null },
+    search: null, // the job's search in Kith Sourcing, once started
+    shortlists: [],
+    startFails: false,
+    started: [], // the job ids startKithSearch was asked for
+    answer(query, variables) {
+      if (query.includes("startKithSearch")) {
+        world.started.push(variables?.input?.jobId);
+        if (world.startFails) return { data: { startKithSearch: { outcome: "FAILED", error: "Kith did not answer.", kithSearch: null } } };
+        world.search = { status: "SOURCING", searchUrl: "https://kith.example/searches/s_1", replyUrl: "https://kith.example/searches/s_1?reply=1", question: null };
+        return { data: { startKithSearch: { outcome: "STARTED", error: null, kithSearch: world.search } } };
+      }
+      if (query.includes("kithIntegration")) return { data: { kithIntegration: world.connection } };
+      if (query.includes("kithSearch")) return { data: { job: { kithSearch: world.search, tranches: list(world.shortlists) } } };
+      if (query.includes("candidates(")) return { data: { job: { candidates: list(world.people) } } };
+      if (query.includes("jobs(")) return { data: { jobs: list(world.hasJob ? [job] : []) } };
+      if (query.includes("job(")) return { data: { job } };
+      if (query.includes("companies(")) return { data: { companies: list([]) } };
+      return { data: { viewer: { workspace: { name: "Pretend Workspace" } } } };
+    },
+  };
+  return world;
+}
+
+async function kithSourcing() {
+  const world = pretendWorkspace();
+  const ats = await fakeAts({ apiKey: "pretend_key" });
+  ats.answer = world.answer;
+  // Key mode with no password: the app answers this computer alone, and opens straight on its first screen.
+  const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1" });
+  const link = `${new URL(ats.endpoint).origin}/integrations?connect=kith&from=app`; // what "Connect" must open, and nothing more
+  const { modules, vanilla } = loadConfig();
+  const admin = { status: "DISCONNECTED", isConfigured: true, viewerCanManage: true, error: null, workspaceName: null };
+  const member = { ...admin, viewerCanManage: false };
+
+  for (const size of SIZES) {
+    const page = await launch(size);
+    const shot = shooter(page, size, "sourcing-");
+    const must = (passed, what) => { if (!passed) throw new Error(what); };
+    /** Opens `path` afresh with the pretend workspace as `changes` leaves it, and waits for the screen and the prompt's own read. */
+    const open = async (path, changes = {}) => {
+      Object.assign(world, { hasJob: false, people: [], search: null, shortlists: [], startFails: false, connection: admin }, changes);
+      const reads = ats.calls.length;
+      await page.goto(app.url + path);
+      await page.waitFor(`document.querySelector("[data-slot=empty-state], [data-slot=job-summary-card], [data-slot=candidate-pipeline-board]")`);
+      for (let i = 0; i < 40 && !ats.calls.slice(reads).some(call => call.query.includes("kithIntegration")); i++) await page.sleep(100);
+      await page.sleep(300);
+    };
+    const prompt = () => page.evaluate(`(() => { const e = document.querySelector("${PROMPT}"); return e ? { size: e.dataset.size ?? "feature", tone: e.dataset.tone, text: e.innerText, links: [...e.querySelectorAll("a")].map(a => ({ text: a.innerText.trim(), href: a.getAttribute("href") })), buttons: [...e.querySelectorAll("button")].map(b => b.innerText.trim()) } : null; })()`);
+    const forget = () => page.evaluate(`localStorage.clear()`);
+    try {
+      // ── Not connected, no jobs ──
+      await open("/jobs");
+      let seen = await prompt();
+      must(seen?.text.includes("Kith Sourcing finds the people"), "With no jobs and no connection, the prompt did not show.");
+      const connect = seen.links.find(a => a.text === "Connect Kith Sourcing");
+      must(connect?.href === link, `"Connect Kith Sourcing" opens ${connect?.href}, not ${link}.`);
+      must(!connect.href.includes(new URL(app.url).host) && !/return|redirect|back=|pretend_key|token|oak_|rbk_/i.test(connect.href), "The link carries a return address or something secret.");
+      must(seen.buttons.includes("Not now"), `An admin's prompt has no "Not now".`);
+      if (vanilla) {
+        must(seen.size === "inline", `Beside the "still vanilla" call-out the prompt should be small, not ${seen.size}.`);
+        await shot("with-call-out");
+        // Hidden the way this app hid it before it used the kit's hook: it must still read as hidden.
+        await page.evaluate(`localStorage.setItem("ats-start-in-claude", "hidden")`);
+        await open("/jobs");
+        must(!(await page.evaluate(`Boolean(document.querySelector("[data-slot=feature-empty-state]:not(.kith-sourcing)"))`)), `A call-out hidden before this version ("hidden" in localStorage) came back.`);
+        seen = await prompt();
+      }
+      must(seen.size === "feature", `On a blank slate by itself the prompt should be large, not ${seen.size}.`);
+      await shot("admin");
+
+      // ── A member cannot connect: they get the link to pass on ──
+      await open("/jobs", { connection: member });
+      seen = await prompt();
+      must(seen && !seen.links.length && !seen.buttons.includes("Connect Kith Sourcing"), "A member was offered Connect.");
+      await shot("member");
+      await page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedLink = text; return Promise.resolve(); } } })`);
+      await page.click("Copy link for your admin", `${PROMPT} button`);
+      must((await page.evaluate(`window.copiedLink`)) === link, `"Copy link for your admin" copied ${await page.evaluate(`window.copiedLink`)}.`);
+
+      // ── "Not now" is remembered ──
+      await page.click("Not now", `${PROMPT} button`);
+      must(!(await prompt()), `"Not now" left the prompt on screen.`);
+      await open("/jobs");
+      must(!(await prompt()), `The prompt came back after a reload: "Not now" was not remembered.`);
+
+      // ── A broken connection: an admin is told whatever they dismissed, a member is told nothing ──
+      const broken = { ...admin, status: "ERROR", error: "Kith no longer accepts this workspace's access.", workspaceName: "Acme Talent" };
+      await open("/jobs", { connection: broken });
+      seen = await prompt();
+      must(seen?.tone === "warning" && seen.links.some(a => a.text === "Reconnect" && a.href === link) && !seen.buttons.includes("Not now"), `An admin with a broken connection should see "Reconnect", even after "Not now".`);
+      await shot("error");
+      await open("/jobs", { connection: { ...broken, viewerCanManage: false } });
+      must(!(await prompt()), "A member was shown the broken connection.");
+      await page.evaluate(`localStorage.removeItem("ats-kith-sourcing")`); // "Not now", taken back
+
+      // ── Nothing to connect to ──
+      await open("/jobs", { connection: { ...admin, isConfigured: false } });
+      must(!(await prompt()), "The prompt showed although Kith ATS has no Kith Sourcing to connect.");
+
+      // ── With jobs, it shows only in an app made to source ("sourcing" in kith.config.json) ──
+      await open("/jobs", { hasJob: true });
+      seen = await prompt();
+      must(modules.includes("sourcing") ? seen?.size === "inline" : !seen, `With jobs on screen the prompt should be ${modules.includes("sourcing") ? "small" : "gone"}.`);
+      await shot("with-jobs");
+
+      // ── A job with nobody on it ──
+      await open("/jobs/job_1", { hasJob: true });
+      seen = await prompt();
+      must(seen?.size === "feature" && seen.links.some(a => a.href === link), "A job with nobody on it did not show the prompt.");
+      await shot("job-not-connected");
+
+      // ── Coming back from Kith ATS connected: the page reads again by itself ──
+      world.connection = { ...admin, status: "CONNECTED", workspaceName: "Acme Talent" };
+      await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
+      await page.waitForText("Source this job with Kith Sourcing");
+      must(!(await prompt()).links.length, "Once connected, the job still offered Connect.");
+      await shot("job-connected");
+
+      // ── Starting a search: a failure is said, then it works ──
+      world.startFails = true;
+      await page.click("Start a search", `${PROMPT} button`);
+      await page.waitForText("Kith did not answer.");
+      must((await prompt()).tone === "warning", "A search that failed to start was not marked as a problem.");
+      await shot("job-search-failed");
+      world.startFails = false;
+      await page.click("Try again", `${PROMPT} button`);
+      await page.waitFor(`document.querySelector("[data-kith-search]")`);
+      must(world.started.at(-1) === "job_1" && ats.calls.at(-1).apiKey === "pretend_key", "startKithSearch did not reach the API for this job.");
+      const view = await page.evaluate(`(() => { const a = [...document.querySelectorAll("[data-kith-search] a")].find(a => a.innerText.includes("View in Kith Sourcing")); return a ? a.getAttribute("href") : null; })()`);
+      must(view === world.search.searchUrl, `"View in Kith Sourcing" opens ${view}, not the search's own address.`);
+      await shot("job-search");
+
+      // ── Connected, the jobs screen says nothing ──
+      await open("/jobs", { connection: world.connection });
+      must(!(await prompt()), "Once connected, the jobs screen still showed the prompt.");
+      await forget();
+    } catch (error) {
+      failures.push(`${size.name}: ${error.message}`);
+    } finally {
+      for (const problem of new Set(page.problems)) failures.push(`${size.name}: the page reported ${problem}`);
+      await page.close();
+    }
+  }
+  await Promise.all([app.stop(), ats.close()]);
+}
+
+// ─── 4. THE CHECK ITSELF ────────────────────────────────────────────────────
 // Nothing below names a screen of this app: it signs in, opens every screen in
 // SCREENS at each size, and runs the writes asked for.
 try { process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url))); } catch { /* no .env */ }
@@ -157,13 +321,20 @@ async function cast(page) {
   return {};
 }
 
-for (const size of SIZES) {
-  const page = await launch(size);
-  const shot = async (name, options) => {
-    await page.shot(`${shots}/${name}-${size.name}.png`, options);
+/** Saves a picture of the page as it stands, and fails the run if the page scrolls sideways. */
+function shooter(page, size, prefix = "") {
+  return async (name, options) => {
+    await page.shot(`${shots}/${prefix}${name}-${size.name}.png`, options);
     const wide = await page.evaluate(`document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth`);
-    if (wide > 0) failures.push(`${name} at ${size.width}px scrolls sideways by ${wide}px`);
+    if (wide > 0) failures.push(`${prefix}${name} at ${size.width}px scrolls sideways by ${wide}px`);
   };
+}
+
+// `--sourcing` runs by itself, against its own pretend Kith ATS: it needs no running app.
+if (process.argv.includes("--sourcing")) await kithSourcing();
+else for (const size of SIZES) {
+  const page = await launch(size);
+  const shot = shooter(page, size);
   try {
     await page.goto(base + "/");
     await page.waitFor(`document.querySelector(${JSON.stringify(`#password, ${FRAME}, ${KITH_LINK}`)})`); // a sign-in, or the app's frame

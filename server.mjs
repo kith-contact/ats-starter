@@ -24,17 +24,22 @@ import { loadConfig } from "./config.mjs";
 // ─── 1. Settings ────────────────────────────────────────────────────────────
 try { process.loadEnvFile(fileURLToPath(new URL("./.env", import.meta.url))); } catch { /* no .env: fine on a host */ }
 
-const PORT = Number(process.env.PORT || 5700);
-const ENDPOINT = process.env.KITH_ATS_ENDPOINT || "https://ats.kith.contact/api/graphql";
-const API_KEY = (process.env.KITH_ATS_API_KEY || "").trim();
-const PUBLIC_APPLY = process.env.PUBLIC_APPLY === "1";
-/** The app's name, mode and modules, from kith.config.json. A missing or broken file reads as the defaults. */
-const CONFIG = loadConfig();
-
 /** "https://acme.example" from any address on it, or "" if it is not an address. */
 const originOf = address => (URL.canParse(address) ? new URL(address).origin : "");
 /** True for an https address, and for a plain http one on this computer (for trying things out). */
 const trusted = address => URL.canParse(address) && (new URL(address).protocol === "https:" || (new URL(address).protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(address).hostname)));
+
+const PORT = Number(process.env.PORT || 5700);
+const ENDPOINT = process.env.KITH_ATS_ENDPOINT || "https://ats.kith.contact/api/graphql";
+const API_KEY = (process.env.KITH_ATS_API_KEY || "").trim();
+const PUBLIC_APPLY = process.env.PUBLIC_APPLY === "1";
+/**
+ * Where Kith ATS itself is, such as "https://ats.kith.contact": the address of the API without its path.
+ * A signed-in page is told it (GET /api/session) so it can link there, as "Connect Kith Sourcing" does. Not a secret.
+ */
+const KITH_ATS = trusted(ENDPOINT) ? originOf(ENDPOINT) : "";
+/** The app's name, mode and modules, from kith.config.json. A missing or broken file reads as the defaults. */
+const CONFIG = loadConfig();
 
 // OAuth mode ("Sign in with Kith"). Kith's builder sets all of these on a hosted app.
 const OAUTH_CLIENT_ID = (process.env.KITH_OAUTH_CLIENT_ID || "").trim();
@@ -418,7 +423,7 @@ async function oauthSession(req, res) {
   }
   send(res, 200, {
     signedIn: !!session, mode: "oauth", needsPassword: false, hasKey: !!API_KEY,
-    ...(session ? { user: { name: session.name, email: session.email } } : {}),
+    ...(session ? { user: { name: session.name, email: session.email }, kithAts: KITH_ATS } : {}),
   }, cookies.length ? { "set-cookie": cookies } : {});
 }
 
@@ -618,7 +623,7 @@ export async function handleRequest(req, res) {
 
     if (req.method === "GET" && path === "/api/session") {
       if (OAUTH) return await oauthSession(req, res);
-      return send(res, 200, { signedIn: signedIn(req), mode: "key", needsPassword: !NO_PASSWORD, hasKey: !!API_KEY });
+      return send(res, 200, { signedIn: signedIn(req), mode: "key", needsPassword: !NO_PASSWORD, hasKey: !!API_KEY, ...(signedIn(req) ? { kithAts: KITH_ATS } : {}) });
     }
     // The two addresses a person's browser is sent to, and sent back to, when they sign in with Kith.
     // They are plain links, so they arrive as GETs with no Origin. These two, and no others.
