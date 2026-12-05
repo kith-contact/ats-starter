@@ -22,7 +22,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
-| Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched for Jobs and Rolodex; the rest arrive with their parts | `src/App.tsx` (`SCREENS`) |
+| Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched for Jobs, Rolodex and Clients (an agency with the `clients` module); Placements is part (c) | `src/App.tsx` (`SCREENS`) |
 | Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Calls: part (e). Rules: part (f). Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
 | Workspace switcher, user menu, theme switcher, Help, Docs | `components/WorkspaceSidebar.tsx` | Not a workspace feature: general SaaS chrome. One app is one workspace; the colour is `brand.colour` in `kith.config.json` | Sign out only |
 | Impersonation banner, locked-feature gates, onboarding modal, deep-link recovery | `components/Layout.tsx` | Not a workspace feature: staff and Kith ATS's own onboarding | |
@@ -102,8 +102,19 @@ and where it stands here. Keep it true: change a row's status in the commit that
 
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
-| Clients list, a client (jobs, contacts, activity), add and edit company and contact | `pages/Business.tsx`, `pages/business/` | Part (b) | Only the client picker on New job today |
-| Pitch pages (list, new, edit, sent, revoke, convert to job) | `pages/OutreachPageNew.tsx`, `pages/outreach-page/` | Part (b) (`gtm` module). Asking Kith ATS to find or fill the candidates is not allowed (`createPitchPage` refuses it; `fillPitchPage` is STAFF) | |
+| Clients list: cards (contacts, open jobs, pitches, last activity), search, All / Clients / Leads / Archived, filters (relationship, archived, pitch, pursuit), Add company | `pages/Business.tsx`, `pages/business/` | Matched | `src/pages/clients/Clients.tsx` |
+| A client: header, Create job, Archive and Restore, tabs with their own addresses | `pages/business/ClientDetail.tsx` | Matched | `clients/Client.tsx` |
+| Overview tab: the company's details, changed in place | `pages/business/ClientOverview.tsx` | Matched | `clients/OverviewTab.tsx` |
+| Contacts tab: list, search, add and edit a contact | `pages/business/ClientContacts.tsx` | Matched | `clients/ContactsTab.tsx` |
+| Jobs tab: the client's jobs, All / Open, status filter | `pages/business/ClientJobs.tsx` | Matched | `clients/JobsTab.tsx` |
+| Create job on a client by dropping the brief's documents | `components/JobBriefUpload.tsx` | Part (d) (needs the upload route) | The New job form, with the client set |
+| Pitches tab (the `gtm` module, where Kith ATS has business development on): list, filters, Edit, Preview, Copy link, Mark sent, Revoke link, Mark won | `pages/business/PitchList.tsx` | Matched | `clients/PitchesTab.tsx` |
+| Edit a pitch page: the role (read again from pasted text or a link), blind profiles, the note with "Draft for me", title, booking link, Loom, expiry | `pages/OutreachPageNew.tsx`, `pages/outreach-page/` | Matched | `clients/PitchEdit.tsx` |
+| Read a pitch's role from an uploaded file or a pasted screenshot | `pages/OutreachPageNew.tsx` | Part (d) (`parseBriefUpload`; needs the upload route) | |
+| Create a pitch page ("Build pitch and source 10 candidates"), sourcing progress, "Try sourcing again" | `pages/OutreachPageNew.tsx` | Not allowed: `createPitchPage` with `sourceCandidates` or `requestFill` (its resolver refuses an app signed in with Kith), `retryPitchPageSourcing` (PAID_OR_BULK_WORK), `fillPitchPage` (STAFF). The product has no way to pick the candidates by hand, so there is no screen to match | "Create pitch page in Kith ATS" on a client opens Kith ATS's own builder |
+| Dictate a pitch's note | `pages/outreach-page/ClaimPresentationFields.tsx` | Not allowed: `startDictationSession` (CREDENTIALS) | |
+| Colours and "about us" on the pages a client sees | `components/ClientPageBranding.tsx` | Not allowed: `updateWorkspaceBrand` (WORKSPACE_SETTINGS) | |
+| Deals, pursuits, touches, timeline notes on a company, do-not-contact rules, client briefs | none: the product has no screen for any of them (the API allows them) | Nothing to match | |
 | Placements list (everyone at the placed stage) and a placement's terms | `pages/placements/` | Part (c) (`updatePlacement`) | |
 | Calls: unmatched calls, matched calls, call actions | `pages/Reconcile.tsx` | Part (e). Connecting a call-notes provider is not allowed (`connectCallNotes`, INTEGRATIONS) | |
 | Rules: screening rules, outreach tone | `pages/Rules.tsx`, `pages/rules/` | Part (f), to read only. Not allowed: every save on it is `updateRecruiterFramework` (WORKSPACE_SETTINGS) | |
