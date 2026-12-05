@@ -22,7 +22,7 @@ import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
-import { KithSourcing } from "../KithSourcing";
+import { KithSourcing, StartSearchButton, useOnReturn, useStartSearchLink } from "../KithSourcing";
 import { StartInClaude, useCallOutShowing } from "../StartInClaude";
 import { DOCUMENT_TYPES } from "../upload";
 import { addJobDocument } from "./job/DocumentsTab";
@@ -73,15 +73,20 @@ export function JobsPage() {
   const shown = jobs?.filter(job => (job.status === "ARCHIVED") === (filters.status === "ARCHIVED") && kept(job, filters));
   const clients = [...new Set((jobs ?? []).flatMap(job => (job.client ? [job.client.name] : [])))].sort();
   const callOutShowing = useCallOutShowing();
+  // A search started in Kith makes its job by itself: read the jobs again when the person comes back to this tab.
+  useOnReturn(reload);
+  const startSearch = useStartSearchLink();
 
   return (
     <PageShell width="wide" padding="relaxed">
       {/* First-run call-out: how to start changing this app in Claude Code. Yours to delete (see src/StartInClaude.tsx). */}
       <StartInClaude />
-      <PageHeader title="Jobs" description="Each job you are working, who it is for and how its pipeline stands.">
-        <Button size="sm" onClick={() => setAdding(true)}><Plus />New job</Button>
+      <PageHeader title="Jobs" description="Each job you are working, who it is for and how its pipeline stands." actionsLayout="responsive">
+        {/* Once Kith Sourcing is connected, a search (and with it the job) starts in Kith: the first button. "New job" is for one you already have. */}
+        {startSearch ? <StartSearchButton link={startSearch} /> : null}
+        <Button size="sm" variant={startSearch ? "outline" : "default"} onClick={() => setAdding(true)}><Plus />New job</Button>
       </PageHeader>
-      {/* "Connect Kith Sourcing", while there are no jobs (small under the call-out above, so the screen has one large thing). Yours to delete (see src/KithSourcing.tsx). */}
+      {/* Kith Sourcing: "Start a search" once connected (large while there are no jobs), "Connect" until then. Small under the call-out above, so the screen has one large thing. Yours to delete (see src/KithSourcing.tsx). */}
       <KithSourcing blank={jobs?.length === 0} compact={callOutShowing} />
       {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
       <ResourceList<Job>

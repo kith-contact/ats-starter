@@ -64,11 +64,29 @@ to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
 
 ## Connect Kith Sourcing
 
-Kith Sourcing reads a job's brief, finds people and delivers them to the job
-in shortlists. A workspace connects it once. Until then the app shows a
-prompt, "Your jobs are here. Kith Sourcing finds the people.", and after that
-a job offers "Start a search". All of it is `src/KithSourcing.tsx`, built
-from the kit's `ConnectPrompt`.
+Kith Sourcing finds the people. **A search starts in Kith, not here.** The
+recruiter tells Kith who they need (a brief, written in a conversation in
+Kith's own app); Kith creates the job in Kith ATS by itself, and each
+shortlist lands on that job. So once a workspace has connected Kith Sourcing,
+the jobs screen leads with "Start a search with Kith Sourcing": a button
+beside "New job" and a prompt above the list (large while there are no jobs),
+both a link that opens Kith in a new tab. The jobs are read again when the
+person comes back to the tab. All of it is `src/KithSourcing.tsx`, built from
+the kit's `ConnectPrompt`. Do not turn it round (job first, then source): a
+job made here by hand can still be sent to Kith from the job ("Already have
+this job? Send it to Kith Sourcing."), but that is the second route.
+
+- **Where Kith is.** `GET /api/session` tells a signed-in page
+  `kithSourcing`: the `KITH_SOURCING_URL` setting, or Kith's own app
+  (`https://www.kith.contact/app`) when it is not set. Never write that
+  address into a component, and never add a return address, a token or a
+  job's details to the link: it opens Kith and nothing more. A job that has a
+  search carries Kith's own address for it (`kithSearch.searchUrl`), which is
+  what "View in Kith Sourcing" opens.
+- **Once connected, it cannot be hidden.** "Not now" hides the connect prompt
+  only. Sourcing is the point of the screen.
+
+Until it is connected, the same places show a prompt to connect it.
 
 - **Where it shows.** On the two blank slates, for everyone: the jobs screen
   with no jobs, and a job with nobody on it. When `modules` in
@@ -91,7 +109,7 @@ from the kit's `ConnectPrompt`.
   could point a workspace at someone else's Kith account. Do not call them,
   do not proxy them through `server.mjs` with a key, and do not add a return
   address, a token or anything else to the link.
-- **What it may do.** Read `kithIntegration { status isConfigured
+- **What it may do.** Open Kith for a new search (a plain link). Read `kithIntegration { status isConfigured
   viewerCanManage error workspaceName }` (read again whenever the person
   comes back to the page), call `startKithSearch(input: { jobId })` for a
   job, and read `job { kithSearch { status searchUrl replyUrl question {

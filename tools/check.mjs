@@ -503,7 +503,8 @@ async function kithSourcing() {
       // ── Not connected, no jobs ──
       await open("/jobs");
       let seen = await prompt();
-      must(seen?.text.includes("Kith Sourcing finds the people"), "With no jobs and no connection, the prompt did not show.");
+      must(seen?.text.includes("then start your searches in Kith"), "With no jobs and no connection, the prompt did not show.");
+      must(!(await page.evaluate(`Boolean(document.querySelector("[data-start-search]"))`)), "Before Kith Sourcing is connected, the jobs screen offered to start a search.");
       const connect = seen.links.find(a => a.text === "Connect Kith Sourcing");
       must(connect?.href === link, `"Connect Kith Sourcing" opens ${connect?.href}, not ${link}.`);
       must(!connect.href.includes(new URL(app.url).host) && !/return|redirect|back=|pretend_key|token|oak_|rbk_/i.test(connect.href), "The link carries a return address or something secret.");
@@ -564,7 +565,7 @@ async function kithSourcing() {
       // ── Coming back from Kith ATS connected: the page reads again by itself ──
       world.connection = { ...admin, status: "CONNECTED", workspaceName: "Acme Talent" };
       await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
-      await page.waitForText("Source this job with Kith Sourcing");
+      await page.waitForText("Already have this job? Send it to Kith Sourcing.");
       must(!(await prompt()).links.length, "Once connected, the job still offered Connect.");
       await shot("job-connected");
 
@@ -582,9 +583,28 @@ async function kithSourcing() {
       must(view === world.search.searchUrl, `"View in Kith Sourcing" opens ${view}, not the search's own address.`);
       await shot("job-search");
 
-      // ── Connected, the jobs screen says nothing ──
+      // ── Connected: the jobs screen leads with starting a search in Kith, and it cannot be hidden ──
+      const start = "https://www.kith.contact/app"; // KITH_SOURCING_URL's default: Kith's own app, with nothing added
+      const header = () => page.evaluate(`(() => { const a = document.querySelector("[data-start-search]"); return a ? { href: a.getAttribute("href"), target: a.target, text: a.innerText.trim() } : null; })()`);
+      await page.evaluate(`localStorage.setItem("ats-kith-sourcing", "true"); localStorage.setItem("ats-start-in-claude", "hidden")`); // "Not now", pressed before connecting, and the call-out hidden
       await open("/jobs", { connection: world.connection });
-      must(!(await prompt()), "Once connected, the jobs screen still showed the prompt.");
+      seen = await prompt();
+      must(seen?.size === "feature" && seen.text.includes("Start a search with Kith Sourcing") && seen.text.includes("The job appears here and each shortlist lands on it."), "Connected with no jobs, the blank slate did not lead with starting a search in Kith.");
+      must(seen.links.some(a => a.href === start) && !seen.buttons.includes("Not now"), `The blank slate's button should open ${start} and have no "Not now": ${JSON.stringify(seen)}.`);
+      let button = await header();
+      must(button?.href === start && button.target === "_blank" && button.text === "Start a search with Kith Sourcing", `The header's button is ${JSON.stringify(button)}.`);
+      must(!/return|redirect|back=|pretend_key|token|oak_|rbk_|127\.0\.0\.1/i.test(button.href), "The link to Kith carries a return address or something secret.");
+      await shot("start-blank");
+      await open("/jobs", { hasJob: true, connection: world.connection });
+      seen = await prompt();
+      button = await header();
+      must(button?.href === start && seen?.size === "inline" && seen.links.some(a => a.href === start), "Connected with jobs, the jobs screen did not offer to start a search in Kith.");
+      await shot("start-with-jobs");
+      // Coming back from Kith: the jobs are read again by themselves.
+      const reads = ats.calls.filter(call => call.query.includes("OpenJobs")).length;
+      await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
+      for (let i = 0; i < 30 && ats.calls.filter(call => call.query.includes("OpenJobs")).length === reads; i++) await page.sleep(100);
+      must(ats.calls.filter(call => call.query.includes("OpenJobs")).length > reads, "Coming back to the tab did not read the jobs again.");
       await forget();
     } catch (error) {
       failures.push(`${size.name}: ${error.message}`);

@@ -138,8 +138,14 @@ retires all three (your assistant is told to set it). It is one file,
 
 ## Kith Sourcing
 
-Kith Sourcing finds people for a job: it reads the job's brief and delivers
-them to the job in shortlists. Your workspace connects it once.
+Kith Sourcing finds the people. You start a search in Kith: tell it who you
+need, and Kith creates the job here and delivers each shortlist onto it. Your
+workspace connects it once.
+
+- **Starting a search.** Once connected, the jobs screen has "Start a search
+  with Kith Sourcing" beside "New job", and a prompt above your jobs. Both
+  open Kith in a new tab. Write the brief there, come back, and the job is on
+  the list. It cannot be hidden: sourcing is the point.
 
 - **The prompt.** Until it is connected, the app says so where there is
   nothing else to look at: the jobs screen with no jobs, and a job with
@@ -152,7 +158,8 @@ them to the job in shortlists. Your workspace connects it once.
 - **Why it leaves the app to connect.** This app's code is yours to change,
   so Kith ATS does not let it make or break the connection: only a person,
   in Kith ATS, can. The link holds no key and no return address.
-- **After that.** A job with no search offers "Start a search". Once it has
+- **A job you already have.** A job made here by hand offers "Already have
+  this job? Send it to Kith Sourcing." Once a job has
   one, the job says how the search stands, with "View in Kith Sourcing". If
   the connection breaks, an admin sees "Kith Sourcing needs reconnecting".
 
@@ -219,6 +226,7 @@ own computer), and do not set `APP_PASSWORD`, which is ignored in this mode:
 | `KITH_OAUTH_ISSUER` | The sign-in service's address, such as `https://clerk.example.com`. The app reads the rest from `<issuer>/.well-known/openid-configuration`. |
 | `SESSION_SECRET` | 32 or more random characters, yours alone. It encrypts each person's sign-in cookie. Changing it signs everyone out. `openssl rand -base64 48` makes one. |
 | `APP_URL` | The app's public address, such as `https://your-app.example`. People are sent back to `<APP_URL>/api/auth/callback` after signing in, so it must match the redirect address of your client exactly. On your own computer you can leave it out. |
+| `KITH_SOURCING_URL` | Optional. Where "Start a search with Kith Sourcing" opens. Left out, it is Kith's own app, `https://www.kith.contact/app`. |
 | `KITH_ATS_AUDIENCE` | Optional. Which API the sign-in is for. Left out, it is the address of `KITH_ATS_ENDPOINT` without the path. |
 
 The app will not start with one of the first four missing, and says which.

@@ -163,7 +163,7 @@ async function freePort() {
 }
 
 // Every setting server.mjs reads, emptied, so nothing from a .env file or this shell leaks into a run.
-const NO_SETTINGS = Object.fromEntries(["KITH_OAUTH_CLIENT_ID", "KITH_OAUTH_CLIENT_SECRET", "KITH_OAUTH_ISSUER", "KITH_OAUTH_SCOPES", "SESSION_SECRET", "APP_URL", "KITH_ATS_AUDIENCE", "KITH_ATS_API_KEY", "KITH_ATS_ENDPOINT", "APP_PASSWORD", "ALLOW_NO_PASSWORD", "PUBLIC_APPLY", "VERCEL", "BEHIND_VITE"].map(name => [name, ""]));
+const NO_SETTINGS = Object.fromEntries(["KITH_OAUTH_CLIENT_ID", "KITH_OAUTH_CLIENT_SECRET", "KITH_OAUTH_ISSUER", "KITH_OAUTH_SCOPES", "SESSION_SECRET", "APP_URL", "KITH_ATS_AUDIENCE", "KITH_ATS_API_KEY", "KITH_ATS_ENDPOINT", "KITH_SOURCING_URL", "APP_PASSWORD", "ALLOW_NO_PASSWORD", "PUBLIC_APPLY", "VERCEL", "BEHIND_VITE"].map(name => [name, ""]));
 
 /** Starts server.mjs with `settings`. Resolves once it answers, or with `exited` set if it stopped instead. */
 export async function startApp(settings) {
@@ -514,6 +514,9 @@ async function run() {
     const keyLine = keyJar.linesFor("ats_session").at(-1) || "";
     check("the right password signs in, with the same cookie as before", passed.status === 200 && passed.data.signedIn === true && /^ats_session=\d+\.[\w-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000$/.test(keyLine), keyLine);
     const keyedSession = await call(keyed, keyJar, "/api/session");
+    check("and where a search is started in Kith Sourcing, to someone signed in only", keyedSession.data.kithSourcing === "https://www.kith.contact/app" && !("kithSourcing" in keySession.data), JSON.stringify(keyedSession.data));
+    const elsewhere = await start({ KITH_ATS_API_KEY: "kith_test_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1", KITH_SOURCING_URL: "javascript:alert(1)" });
+    check("an address for Kith Sourcing that is not https is ignored", (await call(elsewhere, null, "/api/session")).data.kithSourcing === "", JSON.stringify((await call(elsewhere, null, "/api/session")).data));
     check("GET /api/session then says where Kith ATS is, and did not before", keyedSession.data.kithAts === new URL(ats.endpoint).origin && !("kithAts" in keySession.data), JSON.stringify(keyedSession.data));
     const keyCalls = ats.calls.length;
     const keyAnswer = await gql(keyed, keyJar);

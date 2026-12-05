@@ -39,6 +39,9 @@ const PUBLIC_APPLY = process.env.PUBLIC_APPLY === "1";
  * A signed-in page is told it (GET /api/session) so it can link there, as "Connect Kith Sourcing" does. Not a secret.
  */
 const KITH_ATS = trusted(ENDPOINT) ? originOf(ENDPOINT) : "";
+// Where a search is started in Kith Sourcing: Kith's own app, which a signed-in page opens in a new tab. Not a secret.
+// Kith then creates the job in Kith ATS by itself, and it shows on this app's jobs screen. Anything but an https address is ignored.
+const KITH_SOURCING = (address => (trusted(address) ? address : ""))((process.env.KITH_SOURCING_URL || "").trim() || "https://www.kith.contact/app");
 /** The app's name, mode and modules, from kith.config.json. A missing or broken file reads as the defaults. */
 const CONFIG = loadConfig();
 
@@ -424,7 +427,7 @@ async function oauthSession(req, res) {
   }
   send(res, 200, {
     signedIn: !!session, mode: "oauth", needsPassword: false, hasKey: !!API_KEY,
-    ...(session ? { user: { name: session.name, email: session.email }, kithAts: KITH_ATS } : {}),
+    ...(session ? { user: { name: session.name, email: session.email }, kithAts: KITH_ATS, kithSourcing: KITH_SOURCING } : {}),
   }, cookies.length ? { "set-cookie": cookies } : {});
 }
 
@@ -696,7 +699,7 @@ export async function handleRequest(req, res) {
 
     if (req.method === "GET" && path === "/api/session") {
       if (OAUTH) return await oauthSession(req, res);
-      return send(res, 200, { signedIn: signedIn(req), mode: "key", needsPassword: !NO_PASSWORD, hasKey: !!API_KEY, ...(signedIn(req) ? { kithAts: KITH_ATS } : {}) });
+      return send(res, 200, { signedIn: signedIn(req), mode: "key", needsPassword: !NO_PASSWORD, hasKey: !!API_KEY, ...(signedIn(req) ? { kithAts: KITH_ATS, kithSourcing: KITH_SOURCING } : {}) });
     }
     // The two addresses a person's browser is sent to, and sent back to, when they sign in with Kith.
     // They are plain links, so they arrive as GETs with no Origin. These two, and no others.
