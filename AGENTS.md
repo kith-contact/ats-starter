@@ -45,7 +45,7 @@ secret in it: it is committed. After changing it, stop and start `pnpm start`
 
 A new app opens with "This is your first draft. Make it yours in Claude Code."
 at the top of the first screen, a "Vanilla" tag beside the app's name, and
-"Build with Claude Code" at the foot of the menu. They tell the recruiter how
+"Build with Claude Code" in the menu. They tell the recruiter how
 to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
 `src/StartInClaude.tsx`.
 
@@ -91,13 +91,15 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/config.ts` | The same config for a screen: `config`, and `hasModule()`. |
 | `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
-| `src/App.tsx` | The frame (menu at the side, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
+| `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
+| `src/CompanyLogo.tsx` | A company's logo, or its initial when there is none: a job's client, and the app's own brand in the menu. |
 | `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
-| `src/pages/Jobs.tsx` | Open jobs with a count per stage, and "New job". The pattern for a list screen and for a form. |
-| `src/pages/Job.tsx` | A job's pipeline board, with a move and a person dialog. The pattern for a read, a write and a failed write. |
+| `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
+| `src/pages/Job.tsx` | A job's pipeline board with a search and grade filters, a move, and a person dialog with tabs (how they fit and their stage, career, contact). The pattern for a read, a write, a failed write and a second read when something is opened. |
 | `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
 | `src/styles.css` | The two CSS lines the components need. Keep every `@import` above the first `@source`. |
+| `index.html` | The page the app loads in. `class="antialiased"` on `<html>` smooths the text, as Kith ATS's own app does: keep it. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
 | `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |
 | `api/`, `vercel.json` | One file per route for Vercel Functions, each handing the request to `server.mjs`. Vite builds the pages. |
@@ -106,9 +108,11 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 ## Add a screen
 
 1. Write `src/pages/YourScreen.tsx`. Copy the shape of `Jobs.tsx`: a typed
-   query string, a loader, `useLoad`, then `PageShell` > `PageHeader` > content,
-   with a `Skeleton` while loading, an `Alert` for an error and an `EmptyState`
-   for nothing to show.
+   query string, a loader, `useLoad`, then `PageShell` > `PageHeader` > the
+   kit's `ResourceList`, which draws the search box, the list, and what to
+   show while loading, on an error and when there is nothing (`renderEmpty`,
+   an `EmptyState`). A screen that is not a list uses a `Skeleton`, an `Alert`
+   and an `EmptyState` itself.
 2. Add it to `SCREENS` in `src/App.tsx`. Give it a `label` and an `icon` to put
    it in the menu.
 3. Add it to `SCREENS` in `tools/check.mjs`: a name, its path, and a selector
@@ -316,7 +320,7 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 **Recruit UI and the kit**
 
 - Recruit UI is not on npm. It is installed from GitHub at a pinned commit
-  (tag `v0.39.0`, see `package.json`). To update: `git ls-remote
+  (tag `v0.42.0`, see `package.json`). To update: `git ls-remote
   https://github.com/RecruiterOS/recruit-ui`, then the full SHA of the newest
   tag. The docs' `shadcn add` line installs source with other import paths: do
   not use it here.
@@ -333,6 +337,32 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   number tiles are `StatsStrip`, tabs are `ChipTabs` or `Tabs`, a section's
   heading is `SectionHeader`. The kit has no table: write a plain `<table>`
   in a `Card` for a desktop and a card for each row on a phone.
+- **The two screens are composed the way Kith ATS's own app composes them**,
+  from the same parts, so a new screen that copies them looks like the
+  product. The jobs list is the kit's `ResourceList` (one column of cards)
+  round a `JobSummaryCard` with a logo, a client badge and the same rows on
+  every card. The board is `CandidatePipelineBoard` with its own toolbar and a
+  `CandidatePipelineCard` that carries a `CurrentCompanyLabel`, a
+  `CandidateGradeBadge` and a Yes or No `Badge`. A person is
+  `CandidateDetailHeader` and `CandidateDetailTabs` over `CandidatePipelineList`
+  (the stage select and Kith's reasons, `CandidateSummaryBullets`),
+  `CandidateCareerHistoryTimeline` and `CandidateContactDetails`. The menu is
+  the kit's `Sidebar` with `SidebarBrand`, group labels, tooltips and
+  `SidebarRail`. Reach for these before anything plainer.
+- What Kith ATS's own app shows that this one does not yet, each a Recruit UI
+  component waiting to be used: notes on a person (`CandidateNoteList`,
+  `CandidateNoteComposer`), Yes and No with a reason
+  (`CandidateDecisionButtons`), a favourite star (`CandidateFavouriteButton`),
+  a person's other jobs (more rows for `CandidatePipelineList`, from
+  `candidate { jobs }`), the career history on hovering a company
+  (`CurrentCompanyPopover`), and documents (`DocumentList`).
+- A grade from Kith ATS is `A`, `B`, `C` or `REJECT`. `GRADES` in `Job.tsx`
+  holds this app's letter, words and colour for each: use it wherever a grade
+  shows.
+- A person's `photoUrl` and `bannerUrl`, and a company's `logoUrl`, are
+  addresses of pictures (the page rules in `server.mjs` allow any `https:`
+  picture). A banner made from a cached LinkedIn cover is good for an hour:
+  read it again, do not store it.
 - `Job.tsx` does not show a job's brief (description, must-haves).
   `JobBriefCard` is the component for it.
 - The pipeline board shows one stage at a time on a phone, and opens on the
@@ -341,7 +371,8 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 - The board's and the cards' default wording says "candidates": change it with
   `labels` and `empty`.
 - In the frame, the kit's `BackBar` makes the page 16px too wide from 1024px
-  up. `Job.tsx` puts the way back in `PageHeader`'s `eyebrow` instead.
+  up. `Job.tsx` shows it on a phone only (`visibility="mobile"`), as Kith
+  ATS's own app does; on a desktop the way back is the menu.
 - `CandidateFactList` brings its own inset and a "Facts" heading, so it sits
   off the edge of a dialog's header. In a dialog use the kit's `DefinitionList`.
 - `CandidateProfileHeader` with `actionsPlacement="aside"` puts its actions over

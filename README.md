@@ -3,9 +3,12 @@
 Your own applicant tracking system, built on Kith ATS. Kith ATS keeps the
 records (jobs, candidates, where each person stands); this app is the screens
 you look at them through, and it is yours to change. It starts with two
-screens: your open jobs with how many people are at each stage (and a button
-to open a new one), and a board for each job where you move people from stage
-to stage.
+screens, laid out the way Kith ATS's own app lays them out. The first is your
+open jobs: each with its client, how many people are new, how many are in the
+pipeline and when it last changed, a search box, and a button to open a new
+job. The second is a board for each job, where you search and filter by grade,
+move people from stage to stage, and open a person to see how they fit, where
+they have worked and how to reach them.
 
 The first thing you see after signing in is a call-out headed "This is your
 first draft. Make it yours in Claude Code." It is the answer to "what do I do
@@ -97,7 +100,7 @@ Claude Code. The call-out gives the three steps and one button:
    hosts, every push to main is the deploy: refresh the page to see the change.
 
 "Got it, hide this" puts the call-out away in that browser. The "Vanilla" tag
-and "Build with Claude Code" at the foot of the menu bring it back. Once the
+and "Build with Claude Code" in the menu bring it back. Once the
 app has had its first real change, `"vanilla": false` in `kith.config.json`
 retires all three (your assistant is told to set it). It is one file,
 `src/StartInClaude.tsx`, and it is yours to restyle or delete.

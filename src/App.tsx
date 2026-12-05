@@ -10,20 +10,21 @@ import { Briefcase, Hammer, LogOut, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
+  Sidebar, SidebarBrand, SidebarContent, SidebarFooter, SidebarFooterActions, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar,
 } from "@epicbagel/saas-kit/primitives/app-sidebar";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
-import { BrandMark } from "@epicbagel/saas-kit/primitives/brand-mark";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@epicbagel/saas-kit/primitives/card";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
+import { Icon } from "@epicbagel/saas-kit/primitives/icon";
 import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { Loading } from "@epicbagel/saas-kit/primitives/loading";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { TooltipProvider } from "@epicbagel/saas-kit/primitives/tooltip";
 import { gql, post, useLoad } from "./api";
+import { CompanyLogo } from "./CompanyLogo";
 import { config } from "./config";
 import { JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
@@ -200,7 +201,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
         sidebar={<Menu name={name} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
         sidebarStorageKey="ats-sidebar"
         mobileBrand={<Stack direction="horizontal" gap="sm" align="center" minWidth="zero"><Text weight="semibold" truncate>{name}</Text><VanillaTag /></Stack>}
-        breadcrumbs={<Stack direction="horizontal" gap="sm" align="center"><Text tone="muted" size="sm">{name}</Text><VanillaTag /></Stack>}
+        breadcrumbs={<VanillaTag />}
         headerActions={person ? (
           <>
             <Text size="sm" tone="muted" truncate responsiveVisibility="desktop">{person.name}</Text>
@@ -219,28 +220,35 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
   );
 }
 
-/** The menu: a column at the side on a desktop, a sheet behind the top-left button on a phone. */
+/** The menu: a column at the side on a desktop, which folds down to its icons, and a sheet behind the top-left button on a phone. */
 function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const startInClaude = useStartInClaude(); // null once kith.config.json says the app is no longer vanilla
   return (
-    <Sidebar collapsible="offcanvas" mobileLabel="Menu">
-      <SidebarHeader border="bottom" minHeight="header">
-        <Stack direction="horizontal" gap="sm" align="center" minWidth="zero">
-          {config.brand.logoUrl ? <BrandMark src={config.brand.logoUrl} alt="" size="sm" /> : null}
-          <Text weight="semibold" truncate>{name}</Text>
-        </Stack>
+    <Sidebar collapsible="icon" mobileLabel="Menu">
+      <SidebarHeader border="bottom" minHeight="header" padding="wide" justify="center">
+        {/* The app's name and logo (kith.config.json's brand.logoUrl, or the name's initial). Folded, the logo alone. */}
+        <SidebarBrand
+          expanded={
+            <Stack direction="horizontal" gap="sm" align="center" minWidth="zero">
+              <CompanyLogo company={{ name, logoUrl: config.brand.logoUrl }} size="xs" />
+              <Text weight="semibold" truncate>{name}</Text>
+            </Stack>
+          }
+          collapsed={<CompanyLogo company={{ name, logoUrl: config.brand.logoUrl }} size="xs" />}
+        />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
+          <SidebarGroupLabel>Recruitment</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {SCREENS.filter(screen => screen.label).map(screen => (
                 <SidebarMenuItem key={screen.path}>
-                  <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)}>
+                  <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
                     <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
-                      {screen.icon ? <screen.icon /> : null}
+                      {screen.icon ? <Icon icon={screen.icon} size="lg" /> : null}
                       <span>{screen.label}</span>
                     </NavLink>
                   </SidebarMenuButton>
@@ -249,32 +257,41 @@ function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        {startInClaude ? (
+          <SidebarGroup separated>
+            <SidebarGroupLabel>Tools</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { startInClaude(); setOpenMobile(false); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ) : null}
       </SidebarContent>
-      {startInClaude || person || canSignOut ? (
-        <SidebarFooter>
-          {startInClaude || canSignOut ? (
-            <SidebarMenu>
-              {startInClaude ? (
-                <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => { startInClaude(); setOpenMobile(false); }}><Hammer /><span>Build with Claude Code</span></SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : null}
-              {canSignOut ? (
-                <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => void signOut().then(onSignedOut)}><LogOut /><span>Sign out</span></SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : null}
-            </SidebarMenu>
-          ) : null}
-          {person ? (
-            // Who is signed in with Kith. On a phone the header has room for Sign out only, so the name is here.
-            <Stack gap="none" minWidth="zero">
-              <Text size="sm" truncate>{person.name}</Text>
-              {person.email && person.email !== person.name ? <Text size="xs" tone="muted" truncate>{person.email}</Text> : null}
-            </Stack>
-          ) : null}
-        </SidebarFooter>
-      ) : null}
+      {/* The foot holds who is signed in (on a phone), Sign out (with a password) and the control that folds the menu (on a desktop). */}
+      {!isMobile || person || canSignOut ? <SidebarSeparator /> : null}
+      <SidebarFooter>
+        {person && isMobile ? (
+          // Who is signed in with Kith. On a phone the header has room for Sign out only, so the name is here.
+          <Stack gap="none" minWidth="zero">
+            <Text size="sm" truncate>{person.name}</Text>
+            {person.email && person.email !== person.name ? <Text size="xs" tone="muted" truncate>{person.email}</Text> : null}
+          </Stack>
+        ) : null}
+        <SidebarFooterActions>
+          <SidebarMenu>
+            {canSignOut ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Sign out" onClick={() => void signOut().then(onSignedOut)}><Icon icon={LogOut} size="lg" /><span>Sign out</span></SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
+          </SidebarMenu>
+          <SidebarTrigger visibility="desktop" />
+        </SidebarFooterActions>
+      </SidebarFooter>
+      <SidebarRail />
     </Sidebar>
   );
 }
