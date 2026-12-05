@@ -13,7 +13,7 @@
     "check:auth": "node tools/auth-check.mjs"
   },
   "dependencies": {
-    "@epicbagel/saas-kit": "1.52.1",
+    "@epicbagel/saas-kit": "1.53.0",
     "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#9903b90f09fb9e6f63df0f655e3ec7ca7cdce884",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.0.0",
