@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Briefcase, Building2, ContactRound, Hammer, LogOut, type LucideIcon } from "lucide-react";
+import { Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -31,6 +31,7 @@ import { ClientsPage } from "./pages/clients/Clients";
 import { PitchEditPage } from "./pages/clients/PitchEdit";
 import { HAS_CLIENTS, JobsPage } from "./pages/Jobs";
 import { JobPage } from "./pages/Job";
+import { PlacementsPage } from "./pages/placements/Placements";
 import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { SetupPage } from "./pages/Setup";
 import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
@@ -41,7 +42,8 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
  */
 const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
-  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen or board
+  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen, placements or board
+  { path: "/placements", page: PlacementsPage, label: "Placements", icon: Handshake },
   { path: "/candidates", page: RolodexPage, label: "Rolodex", icon: ContactRound },
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
   { path: "/clients/pitches/:pitchId/edit", page: PitchEditPage, show: HAS_CLIENTS },

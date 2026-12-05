@@ -32,7 +32,9 @@ function somebody(id, name, person = {}, place = {}, roles = []) {
   };
   return {
     id: `p_${id}`, version: "v1", stage: "SOURCED", grade: null, decision: null, decisionReason: null, decidedAt: null, decidedBy: null, notes: null, createdAt: ago(5),
-    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [], ...place, candidate,
+    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [],
+    placementVersion: "pv1", owner: null, offerSalary: null, placementFee: null, currency: "GBP", startDate: null, // the terms of a hire, once they are placed
+    ...place, candidate,
   };
 }
 const people = () => [
@@ -61,6 +63,10 @@ const people = () => [
     { stage: "CONTACTED", grade: "A", decision: "YES", decisionReason: "Strong overall fit", decidedAt: ago(9), decidedBy: ME, createdAt: ago(16), contactedAt: ago(4), contactChannels: [{ channel: "LINKEDIN", lastContactedAt: ago(4) }] }),
   somebody(7, "Greg Hollis", { currentTitle: "Sales Executive", currentCompany: "Parcelly", location: "Reading" },
     { stage: "REJECTED", grade: "REJECT", decision: "NO", decisionReason: "Too junior", decidedAt: ago(7), decidedBy: ME, createdAt: ago(19) }),
+  // Placed: one with every term recorded, one with none yet.
+  somebody(8, "Leila Haddad", { currentTitle: "Enterprise Account Executive", currentCompany: "Project44", location: "London" },
+    { stage: "HIRED", grade: "A", decision: "YES", decidedAt: ago(40), decidedBy: ME, createdAt: ago(60), owner: TEAM[1], offerSalary: "95000.00", placementFee: "20900.00", startDate: "2027-01-12", notes: "Three-month rebate period." }),
+  somebody(9, "Callum Reyes", {}, { stage: "HIRED", decision: "YES", decidedAt: ago(2), decidedBy: ME, createdAt: ago(30) }),
 ];
 
 // ─── THE ROLODEX ────────────────────────────────────────────────────────────
@@ -163,6 +169,8 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
     RolodexTeam: () => ({ users: list(TEAM) }),
     RolodexSignals: ({ kinds }) => ({ relationshipSignals: list(world.signals.filter(s => s.status === "OPEN" && (!kinds || kinds.includes(s.kind)))) }),
+    // Placements (src/pages/placements/)
+    Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
     ClientCompanies: () => ({ companies: list(world.companies) }),
     ClientContacts: () => ({ clientContacts: list(world.clientContacts) }),
@@ -236,6 +244,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     ReadRoleLink: () => ({ parseBriefUrl: { brief: pitchRole } }),
     DraftPitchMessage: input => ({ draftPitchMessage: { message: `Hi, I put together ${input.candidateCount} people worth considering for your ${input.title} role.` } }),
     UpdatePitch: ({ pitchPageId, role, senderTitle, ...fields }) => ({ updatePitchPage: { pitchPage: Object.assign(world.pitches.find(p => p.id === pitchPageId), fields, { role: { ...role }, sender: { title: senderTitle } }) } }),
+    SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
+      const p = place(jobCandidateId);
+      if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });
+      Object.assign(p, terms, ownerId === undefined ? {} : { owner: TEAM.find(user => user.id === ownerId) ?? null }, { placementVersion: `pv${Number(p.placementVersion.slice(2)) + 1}` });
+      return { updatePlacement: { jobCandidate: p } };
+    },
     SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
   };
 

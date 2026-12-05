@@ -22,7 +22,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 
 | Kith ATS | Product | Status | Here |
 |---|---|---|---|
-| Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched for Jobs, Rolodex and Clients (an agency with the `clients` module); Placements is part (c) | `src/App.tsx` (`SCREENS`) |
+| Sidebar: Recruitment (Jobs, Placements, Rolodex, Clients) | `components/Layout.tsx` | Matched (Clients for an agency with the `clients` module) | `src/App.tsx` (`SCREENS`) |
 | Sidebar: Tools (Calls with its count, Rules, Integrations, Your ATS) | `components/Layout.tsx` | Calls: part (e). Rules: part (f). Integrations, Your ATS: not a workspace feature (connections and the builder live in Kith ATS) | "Build with Claude Code" is this app's own Tools entry |
 | Workspace switcher, user menu, theme switcher, Help, Docs | `components/WorkspaceSidebar.tsx` | Not a workspace feature: general SaaS chrome. One app is one workspace; the colour is `brand.colour` in `kith.config.json` | Sign out only |
 | Impersonation banner, locked-feature gates, onboarding modal, deep-link recovery | `components/Layout.tsx` | Not a workspace feature: staff and Kith ATS's own onboarding | |
@@ -53,7 +53,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Add to other project | `pages/JobDetail/TransferProjectDialog.tsx` | Matched with a stand-in (`src/people/TransferDialog.tsx`); remove-from-this-project is part (d); the dialog needs lifting | |
 | From calls tab | `pages/JobDetail/CallSuggestionsTab.tsx` | Part (e) | |
 | Present tab: record what was shown to the client and their answer | `pages/JobDetail/PresentTab.tsx` | Part (d) (`recordPresentation`, `recordPresentationResponse`, `CandidatePresentationRecorder`) | |
-| Placements tab | `pages/placements/` | Part (c) | |
+| Placements tab | `pages/JobDetail/PlacementTab.tsx` | Matched | `src/pages/Job.tsx`, `placements/PlacementsList.tsx` |
 | Documents tab: list, upload, open, delete | `components/JobDocumentsTab.tsx` | Part (d) (needs an upload route in `server.mjs`) | |
 | Job portal (a link for the client) | `pages/JobDetail/JobPortalCard.tsx` | Part (d) (`configureJobPortal`) | |
 | Agent tab (the sourcing agent's conversation) | `pages/JobDetail/AgentTab.tsx` | Part (g) (`sendJobAgentMessage`; running an agent is not allowed: `runAgent`, AGENTS_AND_BILLING) | |
@@ -115,7 +115,8 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Dictate a pitch's note | `pages/outreach-page/ClaimPresentationFields.tsx` | Not allowed: `startDictationSession` (CREDENTIALS) | |
 | Colours and "about us" on the pages a client sees | `components/ClientPageBranding.tsx` | Not allowed: `updateWorkspaceBrand` (WORKSPACE_SETTINGS) | |
 | Deals, pursuits, touches, timeline notes on a company, do-not-contact rules, client briefs | none: the product has no screen for any of them (the API allows them) | Nothing to match | |
-| Placements list (everyone at the placed stage) and a placement's terms | `pages/placements/` | Part (c) (`updatePlacement`) | |
+| Placements (`/placements`): everyone at the placed stage as cards (start date, fee, owner), search, filters (job, owner, start date recorded) | `pages/placements/PlacementsList.tsx` | Matched | `src/pages/placements/` |
+| A placement's terms: start date, owner, salary, fee, currency, notes; links to the person and the job | `pages/placements/PlacementDialog.tsx` | Matched | `placements/PlacementDialog.tsx` |
 | Calls: unmatched calls, matched calls, call actions | `pages/Reconcile.tsx` | Part (e). Connecting a call-notes provider is not allowed (`connectCallNotes`, INTEGRATIONS) | |
 | Rules: screening rules, outreach tone | `pages/Rules.tsx`, `pages/rules/` | Part (f), to read only. Not allowed: every save on it is `updateRecruiterFramework` (WORKSPACE_SETTINGS) | |
 

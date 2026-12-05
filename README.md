@@ -25,6 +25,9 @@ The **Rolodex** is everyone you know, on a job or not: search, filters, people
 with a signal about them (a job move, a promotion), favourites, and "New
 contact" from a few typed words.
 
+**Placements** is everyone you have placed, with the start date, fee and
+owner of each.
+
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.
 

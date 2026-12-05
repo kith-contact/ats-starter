@@ -45,12 +45,15 @@ import { pretendWorkspace } from "./pretend.mjs";
 const { mode: MODE, modules: MODULES } = loadConfig();
 const CLIENTS = MODE === "agency" && MODULES.includes("clients"); // as src/pages/Jobs.tsx's HAS_CLIENTS
 const PITCHES = MODULES.includes("gtm");
+const PLACEMENT_LIST = "[aria-label$=placement], [data-slot=empty-state]"; // the placements, read
 const PEOPLE_LIST = "[data-slot=candidate-card-list] [data-slot=candidate-review-card], [data-slot=candidate-card-list] [data-slot=empty-state]"; // a list of people, read
 const SCREENS = [
   { name: "jobs", path: "/jobs", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: async look => { await startInClaude(look); await newJobForm(look); } },
   { name: "job-review", path: ({ job }) => `/jobs/${job.id}`, ready: PEOPLE_LIST },
   { name: "job-screen", path: ({ job }) => `/jobs/${job.id}/screen`, ready: PEOPLE_LIST },
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
+  { name: "placements", path: "/placements", ready: PLACEMENT_LIST, also: placements },
+  { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
   // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
   ...(CLIENTS ? [
@@ -64,6 +67,21 @@ const SCREENS = [
     { name: "pitch-edit", path: ({ pitch }) => pitch && `/clients/pitches/${pitch.id}/edit`, ready: "#role-title", also: pitchEdit },
   ] : []),
 ];
+
+// Placements (src/pages/placements/). With `--people` it opens the placement with no terms yet, fills some in and saves.
+async function placements({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Callum Reyes's placement", "[aria-label$=placement]");
+  await page.type("#placement-fee", "18000");
+  await page.type("#placement-notes", "Fee agreed by email.");
+  await page.select("#placement-owner", "user_2");
+  await shot("placement", { full: false });
+  await page.click("Save placement", "button[type=submit]");
+  const saved = await sentBy(page, world, "SavePlacement");
+  if (saved.jobCandidateId !== "p_9" || saved.expectedVersion !== "pv1" || saved.placementFee !== "18000" || saved.currency !== "GBP" || saved.ownerId !== "user_2" || saved.startDate !== null || saved.notes !== "Fee agreed by email.") throw new Error(`The placement did not save as typed: ${JSON.stringify(saved)}.`);
+  await page.waitForText("fee");
+  console.log("recorded a placement's fee, owner and note, and the pretend Kith ATS agrees");
+}
 
 // The Clients screens. Against a real workspace they only look. With `--people` each also presses what it offers, once,
 // at desktop width, and reads what the pretend Kith ATS was sent.
