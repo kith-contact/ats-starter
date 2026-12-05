@@ -107,7 +107,9 @@ const pitches = () => [
 
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
 export function pretendWorkspace({ withPeople = false } = {}) {
-  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: 1 };
+  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: 1,
+    companyName: withPeople ? "Harbour & Vale" : null, description: "Sell real-time visibility to heads of logistics at UK retailers.", salaryMin: 90000, salaryMax: 110000,
+    mustHaves: ["Closed six-figure deals with UK shippers"], niceToHaves: ["Logistics software"], redFlags: [] };
   const world = {
     hasJob: withPeople,
     people: withPeople ? people() : [],
@@ -173,6 +175,7 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
     RolodexTeam: () => ({ users: list(TEAM) }),
     RolodexSignals: ({ kinds }) => ({ relationshipSignals: list(world.signals.filter(s => s.status === "OPEN" && (!kinds || kinds.includes(s.kind)))) }),
+    OwnedPeople: ({ ownerIds }) => ({ candidates: list(everyone().filter(c => ownerIds.includes(c.owner?.id))) }),
     // The person view's other tabs (src/people/person/). The rich person (c_3) has something in each; everyone else has nothing.
     SuggestedRoles: ({ ids }) => ({ candidates: list([{ id: ids[0], roleRecommendations: ids[0] === "c_3" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, reason: "Said on the call she wants to run a team.", job: { id: "job_2" }, jobCandidate: null }] : [] }]) }),
     PersonSignals: ({ id }) => ({ relationshipSignals: list(world.signals.filter(s => s.candidate?.id === id).map(s => ({ ...s, whatChanged: s.kind === "CANDIDATE_PROMOTED" ? "Promoted to Strategic Account Executive at Shippeo." : "Thirty months in her current role.", whyItMatters: "People often start to look around now.", recommendedAction: "Check in before the quarter ends.", detectedAt: ago(3) }))) }),
@@ -240,7 +243,11 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       return { deleteCandidateNote: { deletedCandidateNoteId: input.candidateNoteId } };
     },
     SetAvailability: input => { const candidate = person(input.candidateId); candidate.availability = input.availability; return { updateCandidate: { candidate } }; },
-    Transfer: () => ({ transferJobCandidate: { wasAdded: true } }),
+    Transfer: input => { if (input.removeFromSource) world.people = world.people.filter(p => p.id !== input.jobCandidateId); return { transferJobCandidate: { wasAdded: true } }; },
+    RenameJob: input => { job.title = input.title; job.briefRevision += 1; return { editJobBrief: { job } }; },
+    EditBriefRules: ({ jobId, baseRevision, ...lists }) => { Object.assign(job, lists); job.briefRevision += 1; return { editJobBrief: { job } }; },
+    SetJobClient: input => { job.client = world.companies.find(c => c.id === input.companyId) ?? { id: "co_new", name: input.companyName, logoUrl: null }; return { setJobClient: { job } }; },
+    ArchiveJob: input => { job.status = input.status; return { setJobStatus: { job } }; },
     SetTags: input => { const candidate = person(input.candidateId); candidate.tags = input.tags; return { updateCandidate: { candidate } }; },
     AddContact: input => {
       const candidate = somebody(30 + world.contacts.length, input.description.split(/[,.]/)[0].trim().slice(0, 60) || "New contact", { notes: input.description, source: "description" }).candidate;

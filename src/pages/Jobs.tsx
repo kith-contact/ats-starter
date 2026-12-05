@@ -137,11 +137,11 @@ const EDIT_BRIEF = `mutation EditBrief($input: EditJobBriefInput!) { editJobBrie
 /** A job has a client when this is an agency's app and it has the "clients" module (both in kith.config.json). */
 export const HAS_CLIENTS = KIND === "agency" && hasModule("clients");
 
-const loadClients = async () => (HAS_CLIENTS ? (await allPages<ClientOption>(async after => (await gql<{ companies: Connection<ClientOption> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
+export const loadClientOptions = async () => (HAS_CLIENTS ? (await allPages<ClientOption>(async after => (await gql<{ companies: Connection<ClientOption> }>(CLIENTS, { after })).companies)).sort((a, b) => a.name.localeCompare(b.name)) : []);
 
 /** The pattern for a form: fields in state, one `save` that writes and throws on failure, and FormDialog round it. */
 export function NewJobDialog({ onClose, onCreated, client }: { onClose: () => void; onCreated: (jobId: string) => void; /** The client the job is for, when it is opened from that client's screen: the picker is left out. */ client?: { id: string; name: string } }) {
-  const clients = useLoad(() => (client ? Promise.resolve([]) : loadClients()), []);
+  const clients = useLoad(() => (client ? Promise.resolve([]) : loadClientOptions()), []);
   const [title, setTitle] = useState("");
   const [companyId, setCompanyId] = useState(client?.id ?? "");
   const [location, setLocation] = useState("");

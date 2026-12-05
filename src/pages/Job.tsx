@@ -29,12 +29,15 @@ import type { Work } from "../people/work";
 import { stageLabel } from "../stages";
 import { BoardTab } from "./job/BoardTab";
 import { filterSchema, placesRequest, type Filters, type View, type Wave } from "./job/filters";
+import { JobActions } from "./job/JobActions";
+import { BRIEF_FIELDS, JobBrief } from "./job/JobBrief";
 import { ReviewTab } from "./job/ReviewTab";
 import { ScreenTab } from "./job/ScreenTab";
 import { PlacementsList } from "./placements/PlacementsList";
 
 interface Job {
-  id: string; title: string; location: string | null; client: Company | null;
+  id: string; title: string; location: string | null; status: string; client: (Company & { id: string }) | null;
+  briefRevision: number; companyName: string | null; description: string | null; salaryMin: number | null; salaryMax: number | null; mustHaves: string[]; niceToHaves: string[]; redFlags: string[];
   pipelineSummary: { total: number } | null;
   /** How many people are waiting for a Yes or No: the number on the Review tab. */
   toReview: { totalCount: number };
@@ -42,7 +45,7 @@ interface Job {
 }
 const JOB = `query Job($id: ID!) {
   job(id: $id) {
-    id title location client { name logoUrl }
+    id title location status client { id name logoUrl } ${BRIEF_FIELDS}
     pipelineSummary { total }
     toReview: candidates(first: 1, filter: { stages: [SOURCED, LONGLIST], isDecided: false }) { totalCount }
     tranches(first: 50) { edges { node { id ordinal name narrative } } }
@@ -102,6 +105,13 @@ export function JobPage() {
     open: setOpen,
     move: (place, stage, reason) => change(`${place.candidate.name} was not moved to ${stageLabel(stage)}.`, () => movePlace(place.id, stage, { expectedVersion: place.version, reason })),
     decide: (place, decision, reason, contactedVia) => change(`Your ${decision === "YES" ? "Yes" : "No"} on ${place.candidate.name} did not save.`, () => decidePlace(place.id, decision, reason, contactedVia)),
+    rejectMany: async (places, reason) => {
+      setProblem(null);
+      const answers = await Promise.allSettled(places.map(place => decidePlace(place.id, "NO", reason)));
+      const failed = answers.filter(answer => answer.status === "rejected").length;
+      if (failed) setProblem(`${failed} of ${places.length} were not rejected. They are still in the queue: try them again.`);
+      await refresh();
+    },
     contact: (place, channel) => change(`The contact with ${place.candidate.name} was not recorded.`, () => recordContact(place.id, channel)),
     transfer: setTransferring,
     say: setProblem,
@@ -128,10 +138,13 @@ export function JobPage() {
         spacing="none"
       >
         {job?.client ? <JobClientBadge name={job.client.name} title={`Client: ${job.client.name}`} /> : null}
+        {job ? <JobActions job={job} onChanged={refresh} say={setProblem} /> : null}
       </PageHeader>
       {problem || header.error || notFound ? (
         <Alert variant="destructive"><AlertDescription>{problem || header.error || "This job is not in your Kith ATS account."}</AlertDescription></Alert>
       ) : null}
+      {/* The brief people are graded against, with its three lists to change in place (src/pages/job/JobBrief.tsx). */}
+      {job ? <JobBrief job={job} onChanged={refresh} say={setProblem} /> : null}
       {/* Kith Sourcing for this job: "Connect" while nobody is on it, then "Start a search" and how the search stands (see src/KithSourcing.tsx). */}
       {job ? <KithSourcing jobId={job.id} blank={job.pipelineSummary?.total === 0} /> : null}
       {notFound ? null : (

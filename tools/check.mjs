@@ -280,6 +280,37 @@ async function personTabs({ page, shot, job }, world) {
   console.log("opened each of a person's tabs, drafted outreach and made a profile link, and the pretend Kith ATS agrees");
 }
 
+// `--people` only: the job's own actions (rename, a must-have added to the brief) and two people ruled out together.
+async function jobLeftovers({ page, shot, job }, world) {
+  await page.goto(`${base}/jobs/${job.id}`);
+  await page.waitFor(`document.querySelector("[data-slot=candidate-review-card]")`);
+  await page.click("Actions", "button");
+  await page.click("Rename", "[role=menuitem]");
+  await page.type("#rename-job", " (London)");
+  await page.click("Save", "button[type=submit]");
+  const renamed = await sentBy(page, world, "RenameJob");
+  if (!renamed.title.endsWith("(London)") || renamed.baseRevision !== 1) throw new Error(`The job was not renamed as typed: ${JSON.stringify(renamed)}.`);
+  await page.click("Actions", "button");
+  await page.click("Change client", "[role=menuitem]");
+  await page.waitFor(`document.querySelector("#job-client-pick") && document.querySelector("#job-client-pick").options.length > 1`);
+  await page.select("#job-client-pick", "co_11");
+  await page.click("Change client", "button[type=submit]");
+  const client = await sentBy(page, world, "SetJobClient");
+  if (client.companyId !== "co_11" || client.replacingClientId !== "co_10") throw new Error(`The client was not changed as picked: ${JSON.stringify(client)}.`);
+  // Two faces ticked, then one reason for both.
+  for (const name of ["Tom Okafor", "Alexandra Whitfield-Montgomery"]) await page.click(`Select ${name}`, "button");
+  await shot("job-review-batch", { full: false });
+  await page.click("Reject", "button");
+  await page.sleep(400);
+  await shot("job-review-batch-reason", { full: false });
+  await page.type("[role=dialog] textarea", "Too junior");
+  await page.click("Reject 2");
+  await sentBy(page, world, "Decide");
+  const rejected = world.sent.filter(sent => sent.name === "Decide").slice(-2);
+  if (rejected.length !== 2 || rejected.some(sent => sent.input.decision !== "NO" || sent.input.reason !== "Too junior")) throw new Error(`The two were not rejected together: ${JSON.stringify(rejected)}.`);
+  console.log("renamed the job, changed its client and rejected two people together, and the pretend Kith ATS agrees");
+}
+
 // ─── 2. THE WRITES ──────────────────────────────────────────────────────────
 // Each runs at desktop width when its flag is given: it changes a record
 // through the screen, then reads the change back from the API. Add yours here.
@@ -569,6 +600,7 @@ else for (const size of SIZES) {
       for (const [flag, write] of Object.entries(WRITES)) if (process.argv.includes(flag)) await write({ page, shot, ...people });
       if (pretend) await personTabs({ page, shot, ...people }, pretend.world);
       if (pretend) await decide({ page, shot, ...people }, pretend.world);
+      if (pretend) await jobLeftovers({ page, shot, ...people }, pretend.world);
     }
   } catch (error) {
     failures.push(`${size.name}: ${error.message}`);

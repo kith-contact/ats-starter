@@ -41,16 +41,17 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | Import briefs from Kith Sourcing | `components/KithBriefImportDialog.tsx` | Not allowed: `importKithSearches` (INTEGRATIONS) | |
 | Connect Kith Sourcing, start a search, search status | `components/KithSourcingPrompt.tsx`, `pages/JobDetail/KithSearchStrip.tsx` | Matched | `src/KithSourcing.tsx` |
 | Job header: client logo and badge, location | `pages/JobDetail/JobHeader.tsx` | Matched | `src/pages/Job.tsx` |
-| Job header: rename (press the title), archive, view client, client picker | `JobHeader.tsx`, `JobClientPicker.tsx` | Part (d) (`editJobBrief`, `setJobStatus`, `setJobClient`). The kit's `EditableText` is not in `@epicbagel/saas-kit` 1.53.0: needs lifting | |
-| Job brief card and editing (must-haves, nice-to-haves, revisions) | `pages/JobDetail/JobBrief.tsx` | Part (d) (`JobBriefCard`, `editJobBrief`) | |
+| Job header: rename, archive, view client, set or change the client | `JobHeader.tsx`, `JobClientPicker.tsx` | Matched, as dialogs from the Actions menu. Renaming by pressing the title (`EditableText`) and the search-or-create client popover (`JobClientPicker.tsx`) need lifting | `src/pages/job/JobActions.tsx` |
+| Job brief card: the role, pay, location, and must-haves, nice-to-haves and red flags changed in place | `pages/JobDetail/JobBrief.tsx` | Matched | `src/pages/job/JobBrief.tsx` |
+| Job brief: earlier versions and what changed | `pages/JobDetail/JobBrief.tsx` | Part (g) (`Job.briefRevisions`, `JobBriefChanges`) | |
 | Source tab (the review feed): cards, Yes/No with reasons, grade chips, filters, wave filter | `pages/JobDetail/SourceTab.tsx`, `components/JobCandidateCard.tsx` | Matched | `src/pages/job/ReviewTab.tsx`, `src/people/ReviewCard.tsx` |
 | Review feed: wave summary | `SourceTab.tsx` | Matched with a stand-in (a kit `Callout`); the product's own block needs lifting | `ReviewTab.tsx` |
-| Review feed: tick several and rule out at once, Owner filter | `components/review-queue/` | Part (d) (`CandidateSelectableAvatar`, kit `BatchActionBar`) | |
+| Review feed: tick several and rule out at once; Owner filter | `components/review-queue/` | Matched | `src/pages/job/ReviewTab.tsx`, `job/filters.ts` |
 | Review feed: voice review assistant | `pages/JobDetail/CandidateReviewAssistant.tsx` | Not allowed: `startCandidateReviewSession` (VOICE_SESSIONS) | |
 | Screen tab: next step, contacted via, rule out, withdrew, filters | `pages/JobDetail/ScreenTab.tsx` | Matched | `src/pages/job/ScreenTab.tsx` |
 | Screen tab: follow-up date | none: the product's job screen has no such control (`updateJobCandidateFollowUp` is allowed) | Nothing to match | |
 | Board tab | `pages/JobDetail/BoardTab.tsx` | Matched | `src/pages/job/BoardTab.tsx` |
-| Add to other project | `pages/JobDetail/TransferProjectDialog.tsx` | Matched with a stand-in (`src/people/TransferDialog.tsx`); remove-from-this-project is part (d); the dialog needs lifting | |
+| Add to other project, keeping or removing them from this one | `pages/JobDetail/TransferProjectDialog.tsx` | Matched with a stand-in (`src/people/TransferDialog.tsx`); the dialog needs lifting | |
 | From calls tab | `pages/JobDetail/CallSuggestionsTab.tsx` | Part (e) | |
 | Present tab: record what was shown to the client and their answer | `pages/JobDetail/PresentTab.tsx` | Part (d) (`recordPresentation`, `recordPresentationResponse`, `CandidatePresentationRecorder`) | |
 | Placements tab | `pages/JobDetail/PlacementTab.tsx` | Matched | `src/pages/Job.tsx`, `placements/PlacementsList.tsx` |
@@ -153,5 +154,7 @@ stand-in in one file, until it is lifted and both use it.
 | Company logo from a website | `packages/shared-ui` | A logo for a company with none stored | `src/CompanyLogo.tsx` |
 | `OpenToWorkButton` | `components/candidate-detail/OpenToWorkButton.tsx` | Availability, with a follow-up date | A button and a select in `src/people/PersonDialog.tsx` |
 | `CandidateOwnership` | `components/CandidateOwnership.tsx` | Set a person's owner and who knows them | Read-only "Team" in `src/people/person/ContactTab.tsx` |
+| `EditableText` | `@epicbagel/ui-kit` (not in the public kit) | Rename a job by pressing its title | A "Rename" dialog |
+| `JobClientPicker` | `pages/JobDetail/JobClientPicker.tsx` | Search for a client or create one, in a popover | A dialog with a select and a name field |
 | `TransferProjectDialog` | `pages/JobDetail/TransferProjectDialog.tsx` | Add to other project, with remove from this one | `src/people/TransferDialog.tsx` |
 | Wave summary | `pages/JobDetail/SourceTab.tsx` | What a shortlist searched for and why | A kit `Callout` in `src/pages/job/ReviewTab.tsx` |

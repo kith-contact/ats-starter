@@ -48,6 +48,7 @@ export function filterSchema(view: View, waves: Wave[], team: Teammate[]): Filte
     { id: "hasNote", field: "hasNote", label: "Notes", type: "boolean", booleanMode: "tri-state", trueLabel: "Has a note", falseLabel: "No note" },
     { id: "hasCall", field: "hasCall", label: "Call transcript", type: "boolean", booleanMode: "tri-state", trueLabel: "Has a transcript", falseLabel: "No transcript" },
     { id: "channels", field: "channels", label: "Contacted via", type: "multiselect", options: CHANNELS.map(channel => ({ value: channel.id, label: channel.label })) },
+    ...(team.length ? [{ id: "owner", field: "owner", label: "Owner", type: "enum" as const, options: team.map(user => ({ value: user.id, label: user.name })) }] : []),
     ...(team.length ? [{ id: "knownBy", field: "knownBy", label: "Known by", type: "enum" as const, options: team.map(user => ({ value: user.id, label: user.name })) }] : []),
     ...(view === "review" ? [{
       id: "outcome", field: "outcome", label: "Review outcome", type: "enum" as const,
@@ -83,7 +84,7 @@ export function placesRequest(view: View, filters: Filters, search: string): Pla
   if (filters.knownBy) filter.knownByUserId = filters.knownBy;
   if (filters.addedWithin) filter.addedWithinDays = Number(filters.addedWithin);
   if (filters.wave && view !== "board") filter.trancheId = filters.wave;
-  return { filter, orderBy };
+  return { filter, orderBy, ownerId: filters.owner || undefined };
 }
 
 /** True when a search or a filter is narrowing the view, so an empty list means "no matches", not "nobody yet". */

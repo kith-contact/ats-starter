@@ -141,7 +141,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | One job: its header, its tabs (Review, Screen, Placements, Board, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
-| `src/pages/job/` | The three tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
+| `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
 | `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
 | `src/pages/clients/` | Clients (`/clients`), for an agency with the `clients` module. `Clients.tsx` is the list and "Add company"; `Client.tsx` one company, with a file for each tab (`OverviewTab.tsx`, `ContactsTab.tsx`, `JobsTab.tsx`, `PitchesTab.tsx`); `CompanyForm.tsx` the company's fields; `PitchEdit.tsx` a pitch page's editor; `data.ts` every read and change. Pitch pages show only with the `gtm` module as well, in a workspace Kith ATS has business development on for. A NEW pitch page is made in Kith ATS, which finds its candidates: this app is refused that, so do not build it. |
 | `src/pages/placements/` | Placements (`/placements`): everyone at the last stage of a job, with the terms of the hire. `PlacementsList.tsx` is the list (the screen, and a job's Placements tab with `jobId`), `PlacementDialog.tsx` the terms, `data.ts` the read and the save. The pattern for a save that sends a version (`STALE_VERSION`). |
@@ -470,8 +470,6 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   addresses of pictures (the page rules in `server.mjs` allow any `https:`
   picture). A banner made from a cached LinkedIn cover is good for an hour:
   read it again, do not store it.
-- `Job.tsx` does not show a job's brief (description, must-haves).
-  `JobBriefCard` is the component for it.
 - The pipeline board shows one stage at a time on a phone, and opens on the
   first stage even when it is empty. Check the installed board types before changing its initial stage. The board is generic, so it works for deals
   too: pass every label.

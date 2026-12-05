@@ -79,11 +79,20 @@ const PLACES = `query JobPeople($id: ID!, $filter: JobCandidateFilter, $orderBy:
 }`;
 
 /** Which of a job's people to read, as Kith ATS's `JobCandidateFilter` takes it, and in what order. */
-export interface PlacesRequest { filter: Record<string, unknown>; orderBy: "HIGHEST_SCORE" | "NEWEST_ADDED" | "NEWEST_CANDIDATE" }
+export interface PlacesRequest {
+  filter: Record<string, unknown>; orderBy: "HIGHEST_SCORE" | "NEWEST_ADDED" | "NEWEST_CANDIDATE";
+  /** Only people this teammate owns. The owner is the person's, not the place's, so it is asked apart and the two answers are crossed. */
+  ownerId?: string;
+}
 
 /** Every person on the job that `request` keeps. Kith ATS does the searching and filtering. */
-export const loadPlaces = (jobId: string, request: PlacesRequest) =>
-  allPages<Place>(async after => (await gql<{ job: { candidates: Connection<Place> } | null }>(PLACES, { id: jobId, ...request, after })).job?.candidates);
+export async function loadPlaces(jobId: string, { ownerId, ...request }: PlacesRequest) {
+  const [places, owned] = await Promise.all([
+    allPages<Place>(async after => (await gql<{ job: { candidates: Connection<Place> } | null }>(PLACES, { id: jobId, ...request, after })).job?.candidates),
+    ownerId ? allPages<{ id: string }>(async after => (await gql<{ candidates: Connection<{ id: string }> }>(`query OwnedPeople($ownerIds: [ID!]!, $after: String) { candidates(filter: { ownerIds: $ownerIds }, first: 200, after: $after) { edges { node { id } } pageInfo { hasNextPage endCursor } } }`, { ownerIds: [ownerId], after })).candidates, 10_000) : null,
+  ]);
+  return owned ? places.filter(place => owned.some(person => person.id === place.candidate.id)) : places;
+}
 
 // ─── ONE PERSON IN FULL ─────────────────────────────────────────────────────
 interface Edges<Node> { edges: { node: Node }[] }
@@ -253,9 +262,9 @@ export async function loadOpenJobs() {
   return allPages<OpenJob>(async after => (await gql<{ jobs: Connection<OpenJob> }>(`query JobChoices($after: String) { jobs(first: 100, after: $after, filter: { statuses: [OPEN] }) { edges { node { id title client { name } } } pageInfo { hasNextPage endCursor } } }`, { after })).jobs);
 }
 
-/** Puts someone on another open job as well, new there and graded for its brief. `expectedVersion` is their place's version as read. */
-export async function transferPlace(placeId: string, jobId: string, expectedVersion: string) {
-  await gql(`mutation Transfer($input: TransferJobCandidateInput!) { transferJobCandidate(input: $input) { wasAdded } }`, { input: { jobCandidateId: placeId, jobId, expectedVersion } });
+/** Puts someone on another open job as well, new there and graded for its brief. `expectedVersion` is their place's version as read. `removeFromSource` takes them off this job, with its history, once they are on the other. */
+export async function transferPlace(placeId: string, jobId: string, expectedVersion: string, removeFromSource = false) {
+  await gql(`mutation Transfer($input: TransferJobCandidateInput!) { transferJobCandidate(input: $input) { wasAdded } }`, { input: { jobCandidateId: placeId, jobId, expectedVersion, removeFromSource } });
 }
 
 /** Deletes one of a person's documents for good. */
