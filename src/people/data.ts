@@ -1,0 +1,264 @@
+// The people on a job and one person in full: what this app reads about them
+// from Kith ATS, and every change it may make. The screens hold no GraphQL of
+// their own for people: they call the functions here.
+//
+// A "place" is a person's place on one job (Kith ATS's `JobCandidate`): their
+// stage, grade and decision there. One person can hold a place on many jobs.
+//
+// Every mutation below is one Kith ATS lets an app like this run. Some things
+// Kith ATS's own app does are refused to it, so they are not here: enriching a
+// profile, running an agent, Kith's own dictation, and uploading a file.
+import { allPages, gql, type Connection } from "../api";
+import type { Grade } from "../grades";
+import type { Stage } from "../stages";
+
+// ─── WHAT A LIST OR THE BOARD READS ─────────────────────────────────────────
+export type Decision = "YES" | "NO" | "SKIP";
+export type Channel = "EMAIL" | "LINKEDIN" | "PHONE" | "WHATSAPP";
+/** One reason for a grade. GREEN is for the person, RED against, AMBER in between. */
+export interface Signal { sentiment: "GREEN" | "AMBER" | "RED"; text: string }
+/** One line of the written summary of a person for a job. */
+export interface SummaryPoint { sentiment: "POSITIVE" | "NEUTRAL" | "NEGATIVE"; text: string }
+export interface Contact { channel: Channel; lastContactedAt: string }
+
+export interface Person {
+  id: string; name: string; currentTitle: string | null; currentCompany: string | null; location: string | null;
+  email: string | null; phone: string | null; linkedinUrl: string | null; photoUrl: string | null; bannerUrl: string | null;
+  isEmailVerified: boolean;
+  /** When someone marked them exceptional, for the whole workspace. Null when nobody has. */
+  favouritedAt: string | null;
+  /** Their current roles only: the first one's start is how long they have been where they are. */
+  employments: { edges: { node: { startDate: string | null } }[] };
+}
+
+export interface Place {
+  /** The place's id, not the person's. */
+  id: string;
+  /** Changes whenever the place does. Sent back with a move on the board, so two people can't overwrite each other. */
+  version: string;
+  stage: Stage;
+  /** Kith's assessment of the person against the job's brief, once there is one. Null for most people in a new workspace. */
+  grade: Grade | null;
+  /** The recruiter's own call, and why. */
+  decision: Decision | null;
+  decisionReason: string | null;
+  /** Why they were put on this job, in words (whoever sourced them wrote it). */
+  notes: string | null;
+  /** When they were added to this job. */
+  createdAt: string;
+  contactedAt: string | null;
+  repliedAt: string | null;
+  /** When the person signed in became a LinkedIn connection of theirs. */
+  viewerConnectedAt: string | null;
+  signals: Signal[];
+  summary: SummaryPoint[] | null;
+  contactChannels: Contact[];
+  /** The newest note left about them for this job. */
+  latestNote: { source: string; text: string | null; writtenAt: string } | null;
+  candidate: Person;
+}
+
+const PLACE = `
+  id version stage grade decision decisionReason notes createdAt contactedAt repliedAt viewerConnectedAt
+  signals { sentiment text }
+  summary { sentiment text }
+  contactChannels { channel lastContactedAt }
+  latestNote { source text writtenAt }
+  candidate {
+    id name currentTitle currentCompany location email phone linkedinUrl photoUrl bannerUrl isEmailVerified favouritedAt
+    employments(filter: { isCurrent: true }, first: 1) { edges { node { startDate } } }
+  }`;
+
+const PLACES = `query JobPeople($id: ID!, $filter: JobCandidateFilter, $orderBy: JobCandidateOrder, $after: String) {
+  job(id: $id) {
+    candidates(first: 200, after: $after, filter: $filter, orderBy: $orderBy) {
+      edges { node { ${PLACE} } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+/** Which of a job's people to read, as Kith ATS's `JobCandidateFilter` takes it, and in what order. */
+export interface PlacesRequest { filter: Record<string, unknown>; orderBy: "HIGHEST_SCORE" | "NEWEST_ADDED" | "NEWEST_CANDIDATE" }
+
+/** Every person on the job that `request` keeps. Kith ATS does the searching and filtering. */
+export const loadPlaces = (jobId: string, request: PlacesRequest) =>
+  allPages<Place>(async after => (await gql<{ job: { candidates: Connection<Place> } | null }>(PLACES, { id: jobId, ...request, after })).job?.candidates);
+
+// ─── ONE PERSON IN FULL ─────────────────────────────────────────────────────
+interface Edges<Node> { edges: { node: Node }[] }
+export interface Teammate { id: string; name: string }
+export interface Note {
+  id: string;
+  /** `typed_note`, `voice_note`, `kith` for one from Kith, `client_share_note` for the one written for a client, and others. */
+  source: string;
+  text: string | null;
+  writtenAt: string;
+  /** The teammate who wrote it. Null for a note from an agent or another system. */
+  author: Teammate | null;
+  agentName: string | null;
+  externalAuthorName: string | null;
+  /** The job it was left for. Null for a note about the person in general. */
+  job: { id: string; title: string } | null;
+}
+/** A person's place on one of their jobs, as the person view shows it. */
+export interface PlaceOnJob {
+  id: string; stage: Stage; grade: Grade | null; decision: Decision | null; decisionReason: string | null; decidedAt: string | null; decidedBy: Teammate | null;
+  notes: string | null; signals: Signal[]; summary: SummaryPoint[] | null; contactChannels: Contact[];
+  job: { id: string; title: string; client: { name: string } | null };
+}
+export interface PersonDocument { id: string; filename: string; sizeBytes: number | null; kind: "RESUME" | "COVER_LETTER" | "PORTFOLIO" | "REFERENCE" | "OTHER"; summary: string | null; uploadedAt: string }
+export interface Profile extends Omit<Person, "employments"> {
+  /** Whether they are looking: set by hand in the person view. */
+  availability: Availability;
+  isArchived: boolean; yearsExperience: number | null; salary: string | null; tags: string[];
+  /** A note kept on the person themselves, apart from the timeline's notes. */
+  notes: string | null;
+  /** A link to their CV. One to an uploaded file works for two minutes after it is read. */
+  cvUrl: string | null;
+  emailVerifiedAt: string | null; emailVerifiedBy: "LINKEDIN" | "MANUAL" | "PROVIDER" | null;
+  /** How they came to be in the workspace, such as an import. */
+  source: string | null;
+  createdAt: string;
+  rolodexRank: { cohort: string; position: number; total: number; grade: string; rankedOn: string } | null;
+  owner: Teammate | null;
+  knownBy: Edges<{ id: string; relationship: string | null; user: Teammate | null }>;
+  jobs: Edges<PlaceOnJob>;
+  timelineNotes: Edges<Note>;
+  documents: Edges<PersonDocument>;
+  facts: Edges<{ id: string; kind: string; value: unknown }>;
+}
+export type Availability = "OPEN_TO_WORK" | "OPEN_LATER" | "NOT_LOOKING" | "UNKNOWN";
+export interface OpenJob { id: string; title: string; client: { name: string } | null }
+
+const PROFILE = `query Person($id: ID!) {
+  candidate(id: $id) {
+    id name currentTitle currentCompany location email phone linkedinUrl photoUrl bannerUrl isEmailVerified favouritedAt
+    availability isArchived yearsExperience salary tags notes cvUrl emailVerifiedAt emailVerifiedBy source createdAt
+    rolodexRank { cohort position total grade rankedOn }
+    owner { id name }
+    knownBy(first: 50) { edges { node { id relationship user { id name } } } }
+    jobs(first: 100) { edges { node {
+      id stage grade decision decisionReason decidedAt decidedBy { id name } notes
+      signals { sentiment text } summary { sentiment text } contactChannels { channel lastContactedAt }
+      job { id title client { name } }
+    } } }
+    timelineNotes(first: 100) { edges { node { id source text writtenAt agentName externalAuthorName author { id name } job { id title } } } }
+    documents(first: 50) { edges { node { id filename sizeBytes kind summary uploadedAt } } }
+    facts(first: 50) { edges { node { id kind value } } }
+  }
+  viewer { user { id } }
+  jobs(first: 100, filter: { statuses: [OPEN] }) { edges { node { id title client { name } } } }
+}`;
+
+/** Everything the person view shows but their career: the person, their jobs, notes, documents and facts, who is asking, and the open jobs they could be added to. */
+export async function loadProfile(candidateId: string) {
+  const { candidate, viewer, jobs } = await gql<{ candidate: Profile | null; viewer: { user: { id: string } | null }; jobs: Edges<OpenJob> }>(PROFILE, { id: candidateId });
+  return { person: candidate, me: viewer.user?.id ?? null, openJobs: jobs.edges.map(edge => edge.node) };
+}
+
+export interface Role { id: string; title: string; companyName: string | null; company: { name: string } | null; startDate: string | null; endDate: string | null; isCurrent: boolean; description: string | null }
+const CAREER = `query Career($id: ID!, $first: Int!) {
+  candidate(id: $id) {
+    employments(first: $first) {
+      edges { node { id title companyName startDate endDate isCurrent description company { name } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+/** Where they have worked, newest first: the first `first` roles, and whether there are more. */
+export async function loadCareer(candidateId: string, first = 30) {
+  const roles = (await gql<{ candidate: { employments: Connection<Role> } | null }>(CAREER, { id: candidateId, first })).candidate?.employments;
+  return { roles: (roles?.edges ?? []).map(edge => edge.node), hasMore: roles?.pageInfo.hasNextPage ?? false };
+}
+
+/** Roles as Recruit UI's career components take them. A company Kith ATS has matched to a record wins over the name as imported. */
+export const careerItems = (roles: Role[]) =>
+  roles.map(role => ({ title: role.title, company: role.company?.name ?? role.companyName ?? undefined, startDate: role.startDate, endDate: role.endDate, current: role.isCurrent, description: role.description ?? undefined }));
+
+// ─── CHANGES ────────────────────────────────────────────────────────────────
+// Each sends one mutation and throws an ApiError, in plain words, when Kith ATS refuses.
+type Moved = Pick<Place, "id" | "stage" | "version" | "decision" | "decisionReason">;
+const MOVED = `id stage version decision decisionReason`;
+
+/** Moves a place to a stage. `expectedVersion` makes Kith ATS refuse the move if the place changed since it was read. `reason` is kept for DECLINED: why they withdrew. */
+export async function movePlace(placeId: string, stage: Stage, options: { expectedVersion?: string; reason?: string } = {}) {
+  const input = { jobCandidateId: placeId, stage, ...options };
+  return (await gql<{ moveJobCandidate: { jobCandidate: Moved } }>(`mutation Move($input: MoveJobCandidateInput!) { moveJobCandidate(input: $input) { jobCandidate { ${MOVED} } } }`, { input })).moveJobCandidate.jobCandidate;
+}
+
+/** Says Yes or No to a person for a job, with why. Yes takes them to the longlist and No rules them out; with `contactedVia`, a Yes records the contact too and they go to contacted. Kith ATS tells Kith Sourcing about a decision on someone it delivered. */
+export async function decidePlace(placeId: string, decision: "YES" | "NO", reason?: string, contactedVia?: Channel) {
+  const input = { jobCandidateId: placeId, decision, reason: reason?.trim() || undefined, contactedVia: decision === "YES" ? contactedVia : undefined };
+  return (await gql<{ decideJobCandidate: { jobCandidate: Moved } }>(`mutation Decide($input: DecideJobCandidateInput!) { decideJobCandidate(input: $input) { jobCandidate { ${MOVED} } } }`, { input })).decideJobCandidate.jobCandidate;
+}
+
+/** Records that they were contacted about the job on a channel, now. A first contact of someone new or longlisted moves them to contacted. */
+export async function recordContact(placeId: string, channel: Channel) {
+  await gql(`mutation RecordContact($input: RecordCandidateContactInput!) { recordCandidateContact(input: $input) { jobCandidate { id stage } } }`, { input: { jobCandidateId: placeId, channel } });
+}
+
+/** Marks a person exceptional for the whole workspace, or takes the mark off. Resolves to when they were marked. */
+export async function setFavourite(candidateId: string, favourite: boolean) {
+  const field = favourite ? "favouriteCandidate" : "unfavouriteCandidate";
+  const input = favourite ? "FavouriteCandidateInput" : "UnfavouriteCandidateInput";
+  const answer = await gql<Record<string, { candidate: { favouritedAt: string | null } }>>(`mutation SetFavourite($input: ${input}!) { ${field}(input: $input) { candidate { id favouritedAt } } }`, { input: { candidateId } });
+  return answer[field].candidate.favouritedAt;
+}
+
+/** Leaves a note on a person. With `jobId` it is about that job, and Kith ATS passes it on to Kith Sourcing for someone it delivered. */
+export async function addNote(candidateId: string, note: string, jobId?: string) {
+  await gql(`mutation AddNote($input: AddCandidateNoteInput!) { addCandidateNote(input: $input) { candidateNote { id } } }`, { input: { candidateId, note, jobId, source: "typed_note" } });
+}
+
+/** Deletes a note for good. */
+export async function deleteNote(noteId: string) {
+  await gql(`mutation DeleteNote($input: DeleteCandidateNoteInput!) { deleteCandidateNote(input: $input) { deletedCandidateNoteId } }`, { input: { candidateNoteId: noteId } });
+}
+
+/** Replaces a person's tags. */
+export async function setTags(candidateId: string, tags: string[]) {
+  await gql(`mutation SetTags($input: UpdateCandidateInput!) { updateCandidate(input: $input) { candidate { id tags } } }`, { input: { candidateId, tags } });
+}
+
+/** Archives a person (they leave lists and searches, and nothing is deleted), or brings them back. */
+export async function setArchived(candidateId: string, archived: boolean) {
+  const field = archived ? "archiveCandidate" : "restoreCandidate";
+  const input = archived ? "ArchiveCandidateInput" : "RestoreCandidateInput";
+  await gql(`mutation SetArchived($input: ${input}!) { ${field}(input: $input) { candidate { id isArchived } } }`, { input: { candidateId } });
+}
+
+/** Puts a person on a job at a stage. Resolves to false when they were on it already. */
+export async function addToJob(candidateId: string, jobId: string, stage: Stage) {
+  const answer = await gql<{ addCandidatesToJob: { results: { wasAdded: boolean }[] } }>(`mutation AddToJob($input: AddCandidatesToJobInput!) { addCandidatesToJob(input: $input) { results { wasAdded } } }`, { input: { jobId, candidates: [{ candidateId, stage }] } });
+  return answer.addCandidatesToJob.results[0]?.wasAdded ?? false;
+}
+
+/** Asks Kith ATS to write the short summary of a person for a job (a model writes it, from the brief and their career). `regenerate` replaces one already written. */
+export async function summarise(jobId: string, placeId: string, regenerate: boolean) {
+  const answer = await gql<{ summariseJobCandidates: { failures: { message: string }[]; skippedIds: string[] } }>(`mutation Summarise($input: SummariseJobCandidatesInput!) { summariseJobCandidates(input: $input) { failures { message } skippedIds } }`, { input: { jobId, jobCandidateIds: [placeId], regenerate } });
+  const { failures, skippedIds } = answer.summariseJobCandidates;
+  if (failures.length) throw new Error(failures[0].message || "The summary could not be written.");
+  if (skippedIds.length) throw new Error("There is no career history to summarise yet.");
+}
+
+/** Says whether a person is looking for work. */
+export async function setAvailability(candidateId: string, availability: Availability) {
+  await gql(`mutation SetAvailability($input: UpdateCandidateInput!) { updateCandidate(input: $input) { candidate { id availability } } }`, { input: { candidateId, availability } });
+}
+
+/** The workspace's open jobs, to pick one from. */
+export async function loadOpenJobs() {
+  return allPages<OpenJob>(async after => (await gql<{ jobs: Connection<OpenJob> }>(`query JobChoices($after: String) { jobs(first: 100, after: $after, filter: { statuses: [OPEN] }) { edges { node { id title client { name } } } pageInfo { hasNextPage endCursor } } }`, { after })).jobs);
+}
+
+/** Puts someone on another open job as well, new there and graded for its brief. `expectedVersion` is their place's version as read. */
+export async function transferPlace(placeId: string, jobId: string, expectedVersion: string) {
+  await gql(`mutation Transfer($input: TransferJobCandidateInput!) { transferJobCandidate(input: $input) { wasAdded } }`, { input: { jobCandidateId: placeId, jobId, expectedVersion } });
+}
+
+/** Deletes one of a person's documents for good. */
+export async function deleteDocument(documentId: string) {
+  await gql(`mutation DeleteDocument($input: DeleteCandidateDocumentInput!) { deleteCandidateDocument(input: $input) { deletedCandidateDocumentId } }`, { input: { candidateDocumentId: documentId } });
+}

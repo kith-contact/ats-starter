@@ -102,11 +102,11 @@ export async function launch({ width = 1440, height = 900, mobile = false, port 
     },
     /** Picks the option with `value` in the plain select `selector` matches. */
     select: (selector, value) => evaluate(`(() => { const s = document.querySelector(${JSON.stringify(selector)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`),
-    /** Saves a PNG. `full: false` photographs just what the screen shows. */
-    async shot(file, { full = true } = {}) {
+    /** Saves a PNG. `full: false` photographs just what the screen shows; `clip` ({ x, y, width, height }) just that part of it. */
+    async shot(file, { full = true, clip } = {}) {
       await sleep(400);
       mkdirSync(dirname(file), { recursive: true });
-      const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: full });
+      const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: full && !clip, ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
       writeFileSync(file, Buffer.from(data, "base64"));
       console.log("saved", file);
     },
