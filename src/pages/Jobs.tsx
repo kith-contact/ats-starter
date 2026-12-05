@@ -13,6 +13,7 @@ import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { PageHeader } from "@epicbagel/saas-kit/primitives/page-header";
 import { PageShell } from "@epicbagel/saas-kit/primitives/page-shell";
 import { ResourceList } from "@epicbagel/saas-kit/primitives/resource-list";
+import { SentimentLabel } from "@epicbagel/saas-kit/primitives/sentiment-dot";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { allPages, gql, useLoad, type Connection } from "../api";
@@ -21,29 +22,31 @@ import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
 import { KithSourcing } from "../KithSourcing";
 import { StartInClaude, useCallOutShowing } from "../StartInClaude";
-import { KIND, stageLabel } from "../stages";
+import { KIND } from "../stages";
+import { When } from "../When";
 
 interface Job {
   id: string;
   title: string;
   location: string | null;
+  status: "OPEN" | "DRAFT" | "CLOSED" | "ARCHIVED";
   createdAt: string;
+  updatedAt: string;
   client: Company | null;
   pipelineSummary: { total: number; lastChangedAt: string | null; stages: { stage: string; count: number }[] } | null;
 }
 
 const OPEN_JOBS = `query OpenJobs($after: String) {
   jobs(first: 100, after: $after, filter: { statuses: [OPEN] }) {
-    edges { node { id title location createdAt client { name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
+    edges { node { id title location status createdAt updatedAt client { name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
 
 const loadJobs = () => allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs);
 
-/** Stages where nobody is being worked any more: placed, ruled out or withdrawn. */
-const DONE = ["HIRED", "REJECTED", "DECLINED"];
-const day = (when: string) => new Date(when).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** Stages that are not "in pipeline": placed and ruled out. (People waiting for a first look are counted apart, as "To review".) */
+const DONE = ["HIRED", "REJECTED"];
 const found = (job: Job, query: string) => `${job.title} ${job.client?.name ?? ""} ${job.location ?? ""}`.toLowerCase().includes(query.trim().toLowerCase());
 
 export function JobsPage() {
@@ -98,6 +101,8 @@ function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
   const waiting = count(stage => stage === "SOURCED");
   const moving = count(stage => stage !== "SOURCED" && !DONE.includes(stage));
   const quiet = (value: number) => <Text as="span" variant="inherit" tone="muted">{value}</Text>;
+  // The later of the job's own last change and the last change to anyone on it.
+  const touched = [job.updatedAt, job.pipelineSummary?.lastChangedAt].filter((when): when is string => !!when).sort().at(-1);
   return (
     <JobSummaryCard
       title={job.title}
@@ -105,11 +110,12 @@ function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
       badge={job.client ? <JobClientBadge name={job.client.name} title={`Client: ${job.client.name}`} /> : undefined}
       facts={[
         ...(job.location ? [{ id: "location", label: "Location", value: job.location }] : []),
-        { id: "waiting", label: stageLabel("SOURCED"), value: waiting ? <Text as="span" variant="inherit" weight="medium" tone="warning">{waiting}</Text> : quiet(0) },
+        { id: "status", label: "Status", value: <SentimentLabel sentiment={job.status === "OPEN" ? "positive" : "neutral"}>{job.status.toLowerCase()}</SentimentLabel> },
+        { id: "waiting", label: "To review", value: waiting ? <Text as="span" variant="inherit" weight="medium" tone="warning">{waiting}</Text> : quiet(0) },
         { id: "moving", label: "In pipeline", value: moving ? <Text as="span" variant="inherit" weight="medium">{moving}</Text> : quiet(0) },
         { id: "total", label: "Total", value: quiet(job.pipelineSummary?.total ?? 0) },
-        { id: "changed", label: "Last change", value: <Text as="span" variant="inherit" tone="muted">{day(job.pipelineSummary?.lastChangedAt ?? job.createdAt)}</Text> },
-        { id: "opened", label: "Opened", value: <Text as="span" variant="inherit" tone="muted">{day(job.createdAt)}</Text> },
+        { id: "touched", label: "Last touched", value: <When value={touched} tone="muted" /> },
+        { id: "created", label: "Created", value: <When value={job.createdAt} tone="muted" /> },
       ]}
       onSelect={onOpen}
     />

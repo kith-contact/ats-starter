@@ -140,11 +140,19 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
-| `src/pages/Job.tsx` | A job's pipeline board with a search and grade filters, a move, and a person dialog with tabs (how they fit and their stage, career, contact). The pattern for a read, a write, a failed write and a second read when something is opened. |
+| `src/pages/Job.tsx` | One job: its header, its three tabs (Review, Screen, Board, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
+| `src/pages/job/` | The three tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
+| `src/people/data.ts` | Everything this app reads and changes about people: the types, the GraphQL, one function per read and per change. Screens call these and hold no GraphQL for people. |
+| `src/people/ReviewCard.tsx`, `BoardCard.tsx` | A person as the Review and Screen lists show them (the full card), and as the board does (the small one). |
+| `src/people/PersonDialog.tsx`, `src/people/person/` | The person view: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`). |
+| `src/people/` (the rest) | Small shared pieces: `Decide.tsx` (Yes, No and the "Why?" sheet), `CurrentCompany.tsx` (a company that opens the career history), `Contacted.tsx` ("Contacted via"), `Favourite.tsx`, `LinkedIn.tsx`, `TransferDialog.tsx` ("Add to other project"), `work.ts` (what a card may ask the job screen to do). |
+| `src/grades.ts` | This app's letter, words and colour for each grade. |
+| `src/When.tsx` | A date as words ("3 days ago"). Every date on a card and in the person view goes through it. |
 | `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
-| `src/styles.css` | The two CSS lines the components need. Keep every `@import` above the first `@source`. |
+| `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`), and the typeface's name. The typeface itself, Space Grotesk, is loaded in `src/main.tsx` from the `@fontsource/space-grotesk` package, so it is built into the app and nothing is fetched from another site. |
 | `index.html` | The page the app loads in. `class="antialiased"` on `<html>` smooths the text, as Kith ATS's own app does: keep it. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
+| `tools/pretend.mjs` | The pretend Kith ATS workspace behind `--sourcing` and `--people`: one job and people shaped like a real workspace's. It answers this app's requests by name. Add yours to it. |
 | `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |
 | `api/`, `vercel.json` | One file per route for Vercel Functions, each handing the request to `server.mjs`. Vite builds the pages. |
 | `render.yaml`, `.node-version` | Hosting on Render. |
@@ -254,6 +262,7 @@ node tools/check.mjs              # signs in, opens each screen, saves shots/*.p
 node tools/check.mjs --move       # also moves one person a stage and back
 node tools/check.mjs --new-job    # also opens a job with the New job form, then archives it
 node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
+node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job, and a No said through a card. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
 
@@ -274,7 +283,13 @@ test workspace.
 (add a check for each thing your screens save), Kith Sourcing (`--sourcing`:
 it starts its own copy of the built app against a pretend Kith ATS, so it
 needs no running app, no account and no sign-in, and saves `sourcing-*.png`)
-and the check itself, which you can leave alone. Its settings come from the environment or `.env`: `PORT`
+and the check itself, which you can leave alone. `--people` runs `SCREENS`
+against the same pretend Kith ATS with people on its job (`tools/pretend.mjs`):
+most have no grade, decision or photo, as most real people do, one has
+everything and one has very long names. Look at the bare ones first: a screen
+that only looks right for the rich one is not done. The pretend answers by
+request name and does not check field names, so try a new request on a test
+workspace too. Its settings come from the environment or `.env`: `PORT`
 (the app's port, 5700; `pnpm dev` puts the server on it and the pages on the
 one after), `APP_URL` (the app's address, if it is somewhere else), `SHOTS`
 (the folder for the pictures: `shots`, under where you run it), `CHROME_PORT`
@@ -324,7 +339,8 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   rename them in `stages.ts` and leave the ids.
 - A person on a job is a `JobCandidate` with its own `id`, not the candidate's.
   `moveJobCandidate` takes that id and `expectedVersion` (the row's `version`);
-  a stale one is refused with `STALE_VERSION`. See `move()` in `Job.tsx`.
+  a stale one is refused with `STALE_VERSION`. See `movePlace()` in
+  `src/people/data.ts` and `work` in `Job.tsx`.
 - Yes and No are `decideJobCandidate`, not a stage. A move to a stage that
   contradicts a decision clears it.
 - Every list is paged, 200 rows at most: use `allPages()`.
@@ -388,24 +404,61 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   from the same parts, so a new screen that copies them looks like the
   product. The jobs list is the kit's `ResourceList` (one column of cards)
   round a `JobSummaryCard` with a logo, a client badge and the same rows on
-  every card. The board is `CandidatePipelineBoard` with its own toolbar and a
-  `CandidatePipelineCard` that carries a `CurrentCompanyLabel`, a
-  `CandidateGradeBadge` and a Yes or No `Badge`. A person is
-  `CandidateDetailHeader` and `CandidateDetailTabs` over `CandidatePipelineList`
-  (the stage select and Kith's reasons, `CandidateSummaryBullets`),
-  `CandidateCareerHistoryTimeline` and `CandidateContactDetails`. The menu is
+  every card. A job's tabs are the kit's `PageTabs`. Review and Screen are
+  `CandidateCardList` round a `CandidateReviewCard`: `CandidateHeaderActions`
+  (`CandidateFavouriteButton`, `CandidateIconAction`, the LinkedIn
+  `CandidateProfileLinkButton`), a `CandidateQuote` for the latest note, the
+  facts (the company is a `CurrentCompanyPopover` that opens
+  `CandidateCareerHistoryPanel`), the "Why" as `insight`, and a
+  `CandidateReviewActionRow` holding `CandidateDecisionButtons` (with
+  `CandidateDecisionReasonSheet`) or `CandidateStageActions` (with
+  `CandidateContactChannelsMenu`). The board is `CandidatePipelineBoard` with
+  its own toolbar and a `CandidatePipelineCard` that carries the same company
+  popover, a `CandidateGradeBadge` and a Yes or No `Badge`. A person is
+  `CandidateProfileDialog` with `CandidateDetailHeader`, `CandidateActionMenu`
+  and `CandidateDetailTabs` over `CandidateJobEvidence`,
+  `CandidateDecisionSummary`, `CandidateNoteList` (`CandidateNoteComposer`,
+  `CandidateNoteCard`), the kit's `TagInput`, `CandidatePipelineList` (with
+  `CandidateAddToJobPopover` and `CandidateSummaryBullets`), `DocumentList`,
+  `CandidateCareerHistoryTimeline`, `CandidateFactList`,
+  `CandidateContactDetails`, `CandidateChannelLog` and
+  `CandidateDefinitionSection`. The menu is
   the kit's `Sidebar` with `SidebarBrand`, group labels, tooltips and
   `SidebarRail`. Reach for these before anything plainer.
-- What Kith ATS's own app shows that this one does not yet, each a Recruit UI
-  component waiting to be used: notes on a person (`CandidateNoteList`,
-  `CandidateNoteComposer`), Yes and No with a reason
-  (`CandidateDecisionButtons`), a favourite star (`CandidateFavouriteButton`),
-  a person's other jobs (more rows for `CandidatePipelineList`, from
-  `candidate { jobs }`), the career history on hovering a company
-  (`CurrentCompanyPopover`), and documents (`DocumentList`).
-- A grade from Kith ATS is `A`, `B`, `C` or `REJECT`. `GRADES` in `Job.tsx`
-  holds this app's letter, words and colour for each: use it wherever a grade
-  shows.
+- **A card shows every line Kith ATS holds, and still has a shape with none.**
+  Most people in a real workspace have no grade, no decision, no photo and no
+  banner. `ReviewCard.tsx` gives them initials, the stock banner and
+  "Grade —", so a list of cards is one shape. Build a new card the same way
+  and look at it with `--people` before a rich example.
+- What Kith ATS's own app shows that this one does not yet, each with a
+  Recruit UI component waiting: sharing a profile with a client
+  (`CandidateShareDialog`, `CandidateSharedProfileButton`, with
+  `createProfileShare`), ticking several people to rule out at once
+  (`CandidateSelectableAvatar` and the kit's `BatchActionBar`), a person's
+  calls (`CandidateCallList`), relationship signals (`CandidateSignalList`),
+  suggested roles (`CandidateSuggestedRolesPanel`), drafted outreach
+  (`CandidateOutreachComposer`, with `draftOutreach`), and a job's brief
+  (`JobBriefCard`).
+- What Kith ATS's own app does that an app like this is refused, so do not
+  build it: enriching a profile (`enrichCandidate`), running an agent
+  (`runAgent`), Kith's own dictation for voice notes
+  (`startDictationSession`), and taking a contact off the record (no call for
+  it). Uploading or opening a document needs a route in `server.mjs` first:
+  the page rules stop a page sending a file anywhere but this app.
+- Three pieces of Kith ATS's own app are not in the kits yet, and this app has
+  a plain stand-in for each, in one place, to swap when they arrive: dates
+  with the exact time in a pop-up (`src/When.tsx`), setting a person's owner
+  and who knows them (the "Team" section of `person/ContactTab.tsx`, read-only
+  here), and the dock at the foot of a person (the `footer` of
+  `PersonDialog.tsx`, Yes and No only here). A company's logo found from its
+  website is the fourth: `src/CompanyLogo.tsx` shows a stored logo or an
+  initial.
+- A reason for a Yes or No is typed or picked, not spoken: `voice={false}` on
+  the sheet in `src/people/Decide.tsx`. The comment there says how to turn
+  speech on.
+- A grade from Kith ATS is `A`, `B`, `C` or `REJECT`. `GRADES` in
+  `src/grades.ts` holds this app's letter, words and colour for each: use it
+  wherever a grade shows.
 - A person's `photoUrl` and `bannerUrl`, and a company's `logoUrl`, are
   addresses of pictures (the page rules in `server.mjs` allow any `https:`
   picture). A banner made from a cached LinkedIn cover is good for an hour:
@@ -420,8 +473,12 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 - In the frame, the kit's `BackBar` makes the page 16px too wide from 1024px
   up. `Job.tsx` shows it on a phone only (`visibility="mobile"`), as Kith
   ATS's own app does; on a desktop the way back is the menu.
-- `CandidateFactList` brings its own inset and a "Facts" heading, so it sits
-  off the edge of a dialog's header. In a dialog use the kit's `DefinitionList`.
+- `CandidateFactList` brings its own inset and a "Facts" heading. It suits a
+  tab of the person view, whose sections each bring their own inset
+  (`bodyClassName="p-0"` on the dialog); elsewhere in a dialog use the kit's
+  `DefinitionList`.
+- `CurrentCompanyPopover` does not wrap or shorten a long company name, so on a
+  phone a very long one runs to the card's edge. That is Recruit UI's to fix.
 - `CandidateProfileHeader` with `actionsPlacement="aside"` puts its actions over
   the name on a phone. Put a control such as a stage select in the body.
 - `InterviewScheduler` holds one appointment and takes its date and time in

@@ -33,3 +33,30 @@ export type Stage = (typeof PIPELINE)[number]["id"];
 export const STAGES = PIPELINE.map(stage => ({ id: stage.id, tone: stage.tone, label: config.stages[stage.id] ?? stage[KIND] }));
 
 export const stageLabel = (stage: string) => STAGES.find(s => s.id === stage)?.label ?? stage;
+
+/** The stages as a select or a move menu takes them. */
+export const STAGE_OPTIONS = STAGES.map(stage => ({ value: stage.id, label: stage.label }));
+
+// ─── WORKING SOMEONE FORWARD ────────────────────────────────────────────────
+// The Screen list's main button on a card is the step after the stage the
+// person is at, in these words. `logs` marks a step that records something
+// that has already happened (a message sent, a reply, a call), drawn quieter
+// than a step that is a decision to take them further.
+const STEPS: { from: Stage; to: Stage; label: string; logs?: boolean }[] = [
+  { from: "LONGLIST", to: "CONTACTED", label: "I've reached out", logs: true },
+  { from: "CONTACTED", to: "REPLIED", label: "They've replied", logs: true },
+  { from: "REPLIED", to: "SCREENED", label: "Done screening", logs: true },
+  { from: "SCREENED", to: "SHORTLISTED", label: "Move to shortlist" },
+  { from: "SHORTLISTED", to: "INTERVIEWING", label: "Move to interview" },
+  { from: "INTERVIEWING", to: "OFFERED", label: "Make offer" },
+];
+
+/** The stages the Screen list works through, in order. */
+export const SCREEN_STAGES: Stage[] = [...STEPS.map(step => step.from), "OFFERED"];
+
+/** For someone at `stage`: the next step, and the stages after it to jump straight to. Neither for a stage the Screen list does not work. */
+export function nextSteps(stage: Stage) {
+  const at = STEPS.findIndex(step => step.from === stage);
+  if (at < 0) return { next: undefined, later: [] };
+  return { next: STEPS[at], later: STEPS.slice(at + 1).map(step => ({ value: step.to, label: stageLabel(step.to) })) };
+}

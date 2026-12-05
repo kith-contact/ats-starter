@@ -130,19 +130,20 @@ export function StartInClaude() {
       steps={[
         {
           title: "Open Claude Code",
-          description: <>Anthropic's coding assistant: you say what you want, it writes the code. Open {link(CLAUDE_CODE, "claude.ai/code")}, or {link(ABOUT_CLAUDE_CODE, "get the app")}.</>,
+          // Each step is one short line: three columns of small type read badly in a narrow window.
+          description: <>At {link(CLAUDE_CODE, "claude.ai/code")}, or {link(ABOUT_CLAUDE_CODE, "get the app")}.</>,
         },
         {
           title: "Pick this repo",
           description: repo
-            ? <>It's {link(`https://github.com/${repo}`, repo)} on GitHub. Connect GitHub if Claude asks.</>
-            : "The GitHub repository this app's code lives in. Connect GitHub if Claude asks.",
+            ? <>{link(`https://github.com/${repo}`, repo)} on GitHub.</>
+            : "The GitHub repository this app lives in.",
         },
         {
           title: "Paste the prompt",
           description: repo && live
-            ? "Then say what you want, in plain words. Every push to main goes live here: refresh this page to see it."
-            : "Then say what you want, in plain words. Once a change is deployed, refresh this page to see it.",
+            ? "Then say what you want. Each push to main goes live here."
+            : "Then say what you want, in plain words.",
         },
       ]}
     />

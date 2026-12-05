@@ -3,12 +3,23 @@
 Your own applicant tracking system, built on Kith ATS. Kith ATS keeps the
 records (jobs, candidates, where each person stands); this app is the screens
 you look at them through, and it is yours to change. It starts with two
-screens, laid out the way Kith ATS's own app lays them out. The first is your
-open jobs: each with its client, how many people are new, how many are in the
-pipeline and when it last changed, a search box, and a button to open a new
-job. The second is a board for each job, where you search and filter by grade,
-move people from stage to stage, and open a person to see how they fit, where
-they have worked and how to reach them.
+screens, built from the same parts as Kith ATS's own app and set in the same
+typeface. The first is your open jobs: each with its client, how many people
+are waiting for review, how many are in the pipeline and when it was last
+touched, a search box, and a button to open a new job. The second is a job,
+with its people three ways:
+
+- **Review**: the queue of people waiting for a Yes or No, each a full card
+  (photo and banner, role, company and how long they have been there, when they
+  were sourced, grade, location, why they fit, the latest note). Yes and No
+  ask why, and "Add to other project" puts someone on another job too.
+- **Screen**: the people you kept, with the next step for each ("I've reached
+  out", "They've replied", …), how you contacted them, rule out and withdrew.
+- **Board**: everyone, a column for each stage, moved by a drag.
+
+Open anyone to see why they were sourced, the decision and grade, notes (and
+leave one), tags, every job they are on, their documents and career, who on
+the team knows them and how to reach them.
 
 The first thing you see after signing in is a call-out headed "This is your
 first draft. Make it yours in Claude Code." It is the answer to "what do I do
@@ -131,6 +142,10 @@ them to the job in shortlists. Your workspace connects it once.
 It is one file, `src/KithSourcing.tsx`, and it is yours to restyle or delete.
 `node tools/check.mjs --sourcing` tries every state of it against a pretend
 Kith ATS, after `pnpm build`, with no account.
+
+To see every screen without an account, `node tools/check.mjs --people` does
+the same with a pretend workspace that has people on a job, and saves a
+picture of each screen at desktop and phone width.
 
 ## Build a desk with Claude
 

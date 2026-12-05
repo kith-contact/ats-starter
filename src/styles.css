@@ -1,3 +1,8 @@
 /* The two lines the components need. Keep every @import above the first @source. */
 @import "@epicbagel/saas-kit/styles/globals.css";
 @source "../node_modules/@recruiteros/recruit-ui/dist";
+
+/* The typeface: the kit sets every screen in `--font-sans`. This names Kith ATS's own face (loaded in src/main.tsx) ahead of the system's. */
+:root {
+  --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}

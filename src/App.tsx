@@ -34,7 +34,7 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 /** Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own. */
 const SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
-  { path: "/jobs/:jobId", page: JobPage },
+  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), screen or board
 ];
 
 interface Person { name: string; email: string }
