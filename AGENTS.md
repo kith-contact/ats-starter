@@ -142,9 +142,11 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | One job: its header, its three tabs (Review, Screen, Board, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
 | `src/pages/job/` | The three tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
+| `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
+| `PARITY.md` | Every Kith ATS screen and where this app stands on it: matched, still to build, refused to an app like this, or waiting on a component. Read it before building a screen Kith ATS already has, and change a row when you change the app. |
 | `src/people/data.ts` | Everything this app reads and changes about people: the types, the GraphQL, one function per read and per change. Screens call these and hold no GraphQL for people. |
 | `src/people/ReviewCard.tsx`, `BoardCard.tsx` | A person as the Review and Screen lists show them (the full card), and as the board does (the small one). |
-| `src/people/PersonDialog.tsx`, `src/people/person/` | The person view: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`). |
+| `src/people/PersonDialog.tsx`, `src/people/person/` | The person view, opened from a job or (with no `job`) from the Rolodex: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`). |
 | `src/people/` (the rest) | Small shared pieces: `Decide.tsx` (Yes, No and the "Why?" sheet), `CurrentCompany.tsx` (a company that opens the career history), `Contacted.tsx` ("Contacted via"), `Favourite.tsx`, `LinkedIn.tsx`, `TransferDialog.tsx` ("Add to other project"), `work.ts` (what a card may ask the job screen to do). |
 | `src/grades.ts` | This app's letter, words and colour for each grade. |
 | `src/When.tsx` | A date as words ("3 days ago"). Every date on a card and in the person view goes through it. |
@@ -262,7 +264,7 @@ node tools/check.mjs              # signs in, opens each screen, saves shots/*.p
 node tools/check.mjs --move       # also moves one person a stage and back
 node tools/check.mjs --new-job    # also opens a job with the New job form, then archives it
 node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
-node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job, and a No said through a card. Needs the build only.
+node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job and in the Rolodex, each screen's actions pressed once. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
 
@@ -430,7 +432,8 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   banner. `ReviewCard.tsx` gives them initials, the stock banner and
   "Grade —", so a list of cards is one shape. Build a new card the same way
   and look at it with `--people` before a rich example.
-- What Kith ATS's own app shows that this one does not yet, each with a
+- `PARITY.md` lists every Kith ATS screen and where this app stands on it.
+  What Kith ATS's own app shows that this one does not yet, each with a
   Recruit UI component waiting: sharing a profile with a client
   (`CandidateShareDialog`, `CandidateSharedProfileButton`, with
   `createProfileShare`), ticking several people to rule out at once

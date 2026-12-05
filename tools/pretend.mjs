@@ -1,5 +1,6 @@
 // A pretend Kith ATS workspace, for tools/check.mjs: one job and, when asked
-// for, people on it shaped like a real workspace's. It answers this app's own
+// for, people on it shaped like a real workspace's, more people on no job (the
+// Rolodex) and signals about some of them. It answers this app's own
 // requests by their names (`query JobPeople`, `mutation Decide`, …) from what
 // is below, and keeps the changes it is sent, so a check can press a button and
 // read the result back. It is not GraphQL: it hands back whole records and
@@ -25,7 +26,7 @@ function somebody(id, name, person = {}, place = {}, roles = []) {
   const candidate = {
     id: `c_${id}`, name, currentTitle: null, currentCompany: null, location: null, email: null, phone: null, linkedinUrl: null, photoUrl: null, bannerUrl: null,
     isEmailVerified: false, emailVerifiedAt: null, emailVerifiedBy: null, favouritedAt: null, availability: "UNKNOWN", isArchived: false, yearsExperience: null, salary: null, tags: [], notes: null, cvUrl: null,
-    source: "kith", createdAt: ago(5), rolodexRank: null, owner: null, knownBy: list([]), documents: list([]), facts: list([]), ...person,
+    source: "kith", createdAt: ago(5), availabilityFollowUpOn: null, lastCallAt: null, lastCallTitle: null, currentEmployer: null, rolodexRank: null, owner: null, knownBy: list([]), documents: list([]), facts: list([]), ...person,
     roles: roles.map((role, index) => ({ id: `e_${id}_${index}`, companyName: null, company: null, startDate: null, endDate: null, isCurrent: index === 0, description: null, ...role })),
     timeline: [],
   };
@@ -62,12 +63,28 @@ const people = () => [
     { stage: "REJECTED", grade: "REJECT", decision: "NO", decisionReason: "Too junior", decidedAt: ago(7), decidedBy: ME, createdAt: ago(19) }),
 ];
 
+// ─── THE ROLODEX ────────────────────────────────────────────────────────────
+// People the workspace knows who are on no job: one with nothing but a name, one with a call, a note and a suggested role.
+const contacts = () => [
+  somebody(20, "Maya Chen", { currentTitle: "VP Sales", currentCompany: "Northwind", location: "London, England, United Kingdom", availability: "OPEN_LATER", availabilityFollowUpOn: "2027-03-01", notes: "Met at SaaStr. Open to a CRO role next year, not before her earn-out.", lastCallAt: ago(12), lastCallTitle: "Intro call", currentEmployer: { id: "co_1" }, linkedinUrl: "https://www.linkedin.com/in/maya-chen-example", isEmailVerified: true }, {},
+    [{ title: "VP Sales", companyName: "Northwind", startDate: "2021-02-01" }]).candidate,
+  somebody(21, "Sam Oyelaran").candidate,
+];
+/** Signals about people: one of the rich person's own, one about a company a contact works at. */
+const signals = () => [
+  { id: "s_1", kind: "CANDIDATE_PROMOTED", status: "OPEN", actionLabel: "Open person", actionPath: "/candidates?candidate=3", candidate: { id: "c_3", name: "Alexandra Whitfield-Montgomery" }, company: null, evidence: { tenureMonths: null, currentTitle: "Strategic Account Executive", currentCompany: "Shippeo", roleTitles: [] } },
+  { id: "s_2", kind: "CANDIDATE_TENURE_THRESHOLD", status: "OPEN", actionLabel: null, actionPath: null, candidate: { id: "c_3", name: "Alexandra Whitfield-Montgomery" }, company: null, evidence: { tenureMonths: 30, currentTitle: null, currentCompany: null, roleTitles: [] } },
+  { id: "s_3", kind: "COMPANY_GTM_HIRING", status: "OPEN", actionLabel: "Review company", actionPath: "/clients/1", candidate: null, company: { id: "co_1", name: "Northwind" }, evidence: { tenureMonths: null, currentTitle: null, currentCompany: null, roleTitles: ["AE", "SDR", "CSM"] } },
+];
+
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
 export function pretendWorkspace({ withPeople = false } = {}) {
   const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: null, briefRevision: 1 };
   const world = {
     hasJob: withPeople,
     people: withPeople ? people() : [],
+    contacts: withPeople ? contacts() : [], // in the Rolodex, on no job
+    signals: withPeople ? signals() : [],
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
     search: null, // the job's search in Kith Sourcing, once started
     shortlists: [],
@@ -76,7 +93,8 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     sent: [], // every change asked for: { name, input }
   };
   const place = id => world.people.find(p => p.id === id);
-  const person = id => world.people.find(p => p.candidate.id === id)?.candidate;
+  const everyone = () => [...world.people.map(p => p.candidate), ...world.contacts];
+  const person = id => everyone().find(c => c.id === id);
   /** What a change answers: the place's new version and standing, as the app asks for it. */
   const changed = p => { p.version = `v${Number(p.version.slice(1)) + 1}`; return { id: p.id, stage: p.stage, version: p.version, decision: p.decision, decisionReason: p.decisionReason }; };
   const note = n => ({ ...n, job: n.jobId ? { id: job.id, title: job.title } : null });
@@ -104,11 +122,22 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     Person: ({ id }) => {
       const candidate = person(id);
       const here = world.people.find(p => p.candidate === candidate);
-      return { candidate: candidate && { ...candidate, jobs: list([{ ...here, job: { id: job.id, title: job.title, client: null } }]), timelineNotes: list(candidate.timeline.map(note)) }, viewer: { user: ME }, jobs: list([jobRow()]) };
+      return { candidate: candidate && { ...candidate, jobs: list(here ? [{ ...here, job: { id: job.id, title: job.title, client: null } }] : []), timelineNotes: list(candidate.timeline.map(note)) }, viewer: { user: ME }, jobs: list([jobRow()]) };
     },
     Career: ({ id }) => ({ candidate: { employments: list(person(id)?.roles ?? []) } }),
     KithSourcing: () => ({ kithIntegration: world.connection }),
     JobSearch: () => ({ job: { kithSearch: world.search, tranches: list(world.shortlists) } }),
+    // The Rolodex (src/pages/rolodex/). The search and the signal chip are honoured; the other filters are not.
+    Rolodex: ({ filter }) => ({ candidates: list(everyone().filter(c => !c.isArchived
+      && (!filter.search || `${c.name} ${c.currentTitle ?? ""} ${c.currentCompany ?? ""}`.toLowerCase().includes(filter.search.toLowerCase()))
+      && (!filter.isFavourite || c.favouritedAt)
+      && (!filter.relationshipSignalKinds || world.signals.some(s => filter.relationshipSignalKinds.includes(s.kind) && (s.candidate?.id === c.id || (s.company && s.company.id === c.currentEmployer?.id)))))) }),
+    RolodexPerson: ({ id }) => ({ candidate: person(id) ?? null }),
+    RolodexPlaces: ({ ids }) => ({ jobCandidates: list(world.people.filter(p => ids.includes(p.candidate.id)).map(p => ({ ...p, score: p.grade === "A" ? 91 : p.grade ? 70 : null, adjustedScore: null, confidence: p.grade ? "HIGH" : null, candidate: { id: p.candidate.id }, job: { id: job.id, title: job.title, companyName: null } }))) }),
+    RolodexCurrentRoles: ({ ids }) => ({ candidateEmployments: list(everyone().filter(c => ids.includes(c.id)).flatMap(c => c.roles.filter(role => role.isCurrent).map(role => ({ ...role, candidate: { id: c.id } })))) }),
+    RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
+    RolodexTeam: () => ({ users: list(TEAM) }),
+    RolodexSignals: ({ kinds }) => ({ relationshipSignals: list(world.signals.filter(s => s.status === "OPEN" && (!kinds || kinds.includes(s.kind)))) }),
     // tools/check.mjs's own reads
     Cast: () => ({ jobs: list(world.hasJob ? [{ ...job, candidates: list(world.people) }] : []) }),
     Stages: () => ({ job: { candidates: list(world.people) } }),
@@ -154,6 +183,14 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     SetAvailability: input => { const candidate = person(input.candidateId); candidate.availability = input.availability; return { updateCandidate: { candidate } }; },
     Transfer: () => ({ transferJobCandidate: { wasAdded: true } }),
     SetTags: input => { const candidate = person(input.candidateId); candidate.tags = input.tags; return { updateCandidate: { candidate } }; },
+    AddContact: input => {
+      const candidate = somebody(30 + world.contacts.length, input.description.split(/[,.]/)[0].trim().slice(0, 60) || "New contact", { notes: input.description, source: "description" }).candidate;
+      world.contacts.push(candidate);
+      return { addCandidateFromDescription: { wasCreated: true, candidate } };
+    },
+    SnoozeSignal: input => ({ snoozeRelationshipSignal: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "SNOOZED" }) } }),
+    DismissSignal: input => ({ dismissRelationshipSignal: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "DISMISSED" }) } }),
+    ActOnSignal: input => ({ markRelationshipSignalActedOn: { relationshipSignal: Object.assign(world.signals.find(s => s.id === input.relationshipSignalId), { status: "ACTED" }) } }),
     SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
   };
 

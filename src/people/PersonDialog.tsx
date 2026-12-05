@@ -1,4 +1,4 @@
-// One person, opened from a job: a dialog on a desktop and a sheet on a phone.
+// One person, opened from a job or from the Rolodex: a dialog on a desktop and a sheet on a phone.
 //
 //   the header    who they are, a verified email, how they arrived, the star, LinkedIn and the menu, and whether they are looking
 //   Detail        why they are on this job, the decision and grade, notes, tags and every job they are on   person/DetailTab.tsx
@@ -54,7 +54,8 @@ export interface PersonTabProps {
 interface PersonDialogProps {
   /** The person as the card held them, shown while the rest is read. */
   candidate: Person;
-  job: { id: string; title: string };
+  /** The job they were opened from. Left out (the Rolodex), nothing in the view is about one job. */
+  job?: { id: string; title: string };
   onChanged: () => void;
   onClose: () => void;
 }
@@ -67,6 +68,9 @@ const AVAILABILITY: { value: Availability; label: string }[] = [
   { value: "UNKNOWN", label: "Unknown" },
 ];
 
+/** What the tabs are given when the person was not opened from a job: no place on it (`here`) is ever found. */
+const NO_JOB = { id: "", title: "" };
+
 const VERIFIED_BY = { LINKEDIN: " by LinkedIn", MANUAL: " manually", PROVIDER: "" };
 
 export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialogProps) {
@@ -75,7 +79,7 @@ export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialo
   const profile = useLoad(() => loadProfile(candidate.id), [candidate.id]);
   const person = profile.data?.person;
   const shown = person ?? candidate;
-  const here = person?.jobs.edges.find(edge => edge.node.job.id === job.id)?.node;
+  const here = job ? person?.jobs.edges.find(edge => edge.node.job.id === job.id)?.node : undefined;
 
   const change: Change = async (what, save) => {
     setProblem(null);
@@ -89,7 +93,7 @@ export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialo
     }
   };
   const saveAvailability = (availability: Availability) => change("Their availability did not save.", () => setAvailability(candidate.id, availability)).catch(() => null);
-  const tabProps = person ? { person, job, here, me: profile.data?.me ?? null, openJobs: profile.data?.openJobs ?? [], change, say: setProblem, onClose } : null;
+  const tabProps = person ? { person, job: job ?? NO_JOB, here, me: profile.data?.me ?? null, openJobs: profile.data?.openJobs ?? [], change, say: setProblem, onClose } : null;
 
   return (
     <CandidateProfileDialog

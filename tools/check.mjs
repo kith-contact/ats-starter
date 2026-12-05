@@ -48,7 +48,41 @@ const SCREENS = [
   { name: "job-review", path: ({ job }) => `/jobs/${job.id}`, ready: PEOPLE_LIST },
   { name: "job-screen", path: ({ job }) => `/jobs/${job.id}/screen`, ready: PEOPLE_LIST },
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
+  { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
 ];
+
+// The Rolodex (src/pages/rolodex/). Against a real workspace it only looks. With `--people` it also presses what the
+// screen offers, once each, and reads what the pretend Kith ATS was sent: a signal chip, a signal snoozed, a person
+// opened, and a contact added from a description.
+async function rolodex({ page, shot, phone, world }) {
+  if (!world || phone) return; // the presses run once, at desktop width
+  const CARD = "[data-slot=candidate-relationship-card]";
+  const cards = () => page.evaluate(`document.querySelectorAll("${CARD}").length`);
+  const all = await cards();
+  await page.click("Job moves", "[data-slot=candidate-filter-chips] button");
+  await page.waitFor(`document.querySelector("[data-slot=empty-state]")`); // nobody in the pretend workspace has moved jobs
+  await page.click("Has signals", "[data-slot=candidate-filter-chips] button");
+  await page.waitFor(`document.querySelectorAll("${CARD}").length === 2`);
+  await shot("rolodex-signals", { full: false });
+  await page.click("Signal actions", "button");
+  await page.click("Snooze 7 days", "[role=menuitem]");
+  for (let i = 0; i < 40 && world.sent.at(-1)?.name !== "SnoozeSignal"; i++) await page.sleep(100);
+  await page.sleep(600); // the list reads again
+  const snoozed = world.sent.at(-1);
+  if (snoozed?.name !== "SnoozeSignal" || !snoozed.input.relationshipSignalId || !(Date.parse(snoozed.input.until) > Date.now())) throw new Error(`Snoozing a signal did not reach Kith ATS as pressed: it was sent ${JSON.stringify(snoozed)}.`);
+  await page.click("Everyone", "[data-slot=candidate-filter-chips] button");
+  await page.waitFor(`document.querySelectorAll("${CARD}").length === ${all}`);
+  await page.click("New contact", "button");
+  await page.type("#contact-description", "Dana Whitlock, Head of Partnerships at Portside. Met at Multimodal.");
+  await shot("rolodex-new-contact", { full: false });
+  await page.click("Add contact", "button[type=submit]");
+  await page.waitFor(`document.querySelector("[role=dialog] [role=tab]")`); // the new person, opened
+  const added = world.sent.at(-1);
+  if (added?.name !== "AddContact" || !added.input.description.startsWith("Dana Whitlock")) throw new Error(`The new contact did not reach Kith ATS as typed: it was sent ${JSON.stringify(added)}.`);
+  await page.waitForText("Not on any jobs yet");
+  await shot("rolodex-person", { full: false });
+  console.log("narrowed the Rolodex to people with signals, snoozed one, added a contact and opened them, and the pretend Kith ATS agrees");
+}
 
 // The "make it yours in Claude Code" call-out on the first screen (src/StartInClaude.tsx): it copies a
 // prompt with nothing secret in it, hides, stays hidden after a reload, and comes back from the menu.
@@ -368,7 +402,7 @@ else for (const size of SIZES) {
       await page.goto(base + (typeof screen.path === "function" ? screen.path(people) : screen.path));
       await page.waitFor(`document.querySelector(${JSON.stringify(screen.ready)})`);
       await shot(screen.name);
-      await screen.also?.({ page, shot, phone: !!size.mobile, ...people });
+      await screen.also?.({ page, shot, phone: !!size.mobile, world: pretend?.world, ...people });
     }
     if (size.mobile) { // the menu is a sheet behind the top-left button
       await page.goto(base + "/");
