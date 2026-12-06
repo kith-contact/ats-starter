@@ -268,28 +268,53 @@ async function present({ page, shot, phone, world }) {
   console.log("made the live shortlist and paused it, and opened the brief's earlier versions, and the pretend Kith ATS agrees");
 }
 
-// The "make it yours in Claude Code" call-out on the first screen (src/StartInClaude.tsx): it copies a
-// prompt with nothing secret in it, hides, stays hidden after a reload, and comes back from the menu.
-// It is gone once kith.config.json says "vanilla": false. If you delete the call-out, delete this too.
+// "Build with Claude Code" (src/StartInClaude.tsx). It is in the menu in both states, and it must stay there:
+// building the app is never one prompt and done. While kith.config.json says "vanilla": true, the call-out on the
+// first screen copies a prompt with nothing secret in it, hides, stays hidden after a reload, and comes back from
+// the menu. Once "vanilla" is false there is no call-out, and the menu opens "Keep building in Claude Code" with
+// the prompt for the next change. If you delete the file, delete this too.
 async function startInClaude({ page, shot, phone }) {
   const CALL_OUT = "[data-slot=feature-empty-state]:not(.kith-sourcing)"; // the sourcing prompt can be one too
   const shown = () => page.evaluate(`Boolean(document.querySelector("${CALL_OUT}"))`);
-  if (!(await shown())) { console.log("skipped the Claude Code call-out: this app is no longer vanilla, or this browser has hidden it"); return; }
   // Headless Chromium will not copy without being asked twice, so the check stands in for the clipboard and reads what it was given.
-  await page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedPrompt = text; return Promise.resolve(); } } })`);
+  const stubClipboard = () => page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedPrompt = text; return Promise.resolve(); } } })`);
+  const copied = async (where, ...needs) => {
+    const prompt = await page.evaluate(`window.copiedPrompt || ""`);
+    if (![...needs, new URL(base).origin].every(need => prompt.includes(need))) throw new Error(`${where} "Copy prompt" copied something unexpected: ${JSON.stringify(prompt)}`);
+    if (/\b(oak|rbk|ksvc)_[A-Za-z0-9_-]{8,}|__Host-|password/i.test(prompt)) throw new Error(`${where} prompt holds something that looks like a key, a cookie or a password.`);
+    console.log(`${where} copies this prompt:\n${prompt.replace(/^/gm, "    ")}`);
+  };
+  const fromMenu = async () => {
+    if (phone) await page.click("", "header button"); // the menu is a sheet on a phone
+    await page.click("Build with Claude Code", "button"); // fails if the menu has lost the entry
+  };
+
+  if (!loadConfig().vanilla) {
+    if (await shown()) throw new Error(`kith.config.json says "vanilla": false, but the call-out is still on the first screen.`);
+    await fromMenu();
+    await page.waitForText("Keep building in Claude Code");
+    await page.waitForText("Every change is one more prompt.");
+    await page.sleep(500); // the phone's sheet slides up
+    await stubClipboard();
+    await page.click("Copy prompt", "[role=dialog] button");
+    await copied("The \"Keep building\" dialog's", "CLAUDE.md", "BRIEF.md", "git log", "what I want to change next");
+    await shot("keep-building", { full: false });
+    await page.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+    await page.sleep(500);
+    return;
+  }
+  if (!(await shown())) { console.log("skipped the Claude Code call-out: this browser has hidden it"); return; }
+  await stubClipboard();
   await page.click("Copy prompt", `${CALL_OUT} button`);
-  const prompt = await page.evaluate(`window.copiedPrompt || ""`);
-  if (!prompt.includes("CLAUDE.md") || !prompt.includes(new URL(base).origin)) throw new Error(`"Copy prompt" copied something unexpected: ${JSON.stringify(prompt)}`);
-  if (/\b(oak|rbk|ksvc)_[A-Za-z0-9_-]{8,}|__Host-|password/i.test(prompt)) throw new Error("The prompt holds something that looks like a key, a cookie or a password.");
-  console.log(`the call-out copies this prompt:\n${prompt.replace(/^/gm, "    ")}`);
+  await copied("The call-out's", "CLAUDE.md");
+  if (!(await page.evaluate(`document.querySelector("${CALL_OUT}").innerText.includes("the menu has this prompt")`))) throw new Error("The call-out does not say the menu keeps the prompt.");
   await page.click("Got it, hide this", `${CALL_OUT} button`);
   if (await shown()) throw new Error(`"Got it, hide this" left the call-out on screen.`);
   await page.goto(base + "/jobs");
   await page.waitFor(`document.querySelector("[data-slot=job-summary-card], [data-slot=empty-state]")`);
   if (await shown()) throw new Error("The call-out came back after a reload: hiding it was not remembered.");
   await shot("jobs-call-out-hidden", { full: false });
-  if (phone) await page.click("", "header button"); // the menu is a sheet on a phone
-  await page.click("Build with Claude Code", "button");
+  await fromMenu();
   await page.waitFor(`document.querySelector("${CALL_OUT}")`);
 }
 

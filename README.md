@@ -109,7 +109,7 @@ it holds the defaults, and you (or your assistant) change it:
   ATS's repo" and guesses at nothing.
 - `vanilla`: `true` while the app is still the starting version. Set it to
   `false` once it has had its first real change, and the call-out and the
-  "Vanilla" tag go for good.
+  "Vanilla" tag go for good. "Build with Claude Code" stays in the menu.
 
 A value the app does not understand is ignored and the default used, so a
 slip in this file never stops the app. It is committed with the code: never
@@ -133,9 +133,15 @@ Claude Code. The call-out gives the three steps and one button:
    hosts, every push to main is the deploy: refresh the page to see the change.
 
 "Got it, hide this" puts the call-out away in that browser. The "Vanilla" tag
-and "Build with Claude Code" in the menu bring it back. Once the
+and "Build with Claude Code" in the menu bring it back.
+
+It is never one prompt and done: every change is one more prompt. Once the
 app has had its first real change, `"vanilla": false` in `kith.config.json`
-retires all three (your assistant is told to set it). It is one file,
+retires the call-out and the tag (your assistant is told to set it), and
+"Build with Claude Code" stays in the menu. It then opens "Keep building in
+Claude Code": the same three steps, and a prompt for the next change that has
+Claude read `CLAUDE.md`, `BRIEF.md` and the recent git log, ask what you want
+to change next, and build it. It is one file,
 `src/StartInClaude.tsx`, and it is yours to restyle or delete.
 
 ## Kith Sourcing
