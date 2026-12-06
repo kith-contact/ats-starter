@@ -172,7 +172,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/people/PersonDialog.tsx`, `src/people/person/` | The person view, opened from a job or (with no `job`) from the Rolodex: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `RolesTab.tsx`, `SignalsTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`, `OutreachTab.tsx`, `CallsTab.tsx`, `AuditTab.tsx`). `ShareDialog.tsx` is "Share profile". |
 | `src/people/` (the rest) | Small shared pieces: `Decide.tsx` (Yes, No and the "Why?" sheet), `CurrentCompany.tsx` (a company that opens the career history), `Contacted.tsx` ("Contacted via"), `Favourite.tsx`, `LinkedIn.tsx`, `TransferDialog.tsx` ("Add to other project"), `work.ts` (what a card may ask the job screen to do). |
 | `src/grades.ts` | This app's letter, words and colour for each grade. |
-| `src/When.tsx` | A date as words ("3 days ago"). Every date on a card and in the person view goes through it. |
+| `src/When.tsx` | Recruit UI’s `RelativeDate`, shared with Kith ATS. Dates on cards and profiles show the relative time and open the exact local timestamp. |
 | `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
 | `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`), and the typeface's name. The typeface itself, Space Grotesk, is loaded in `src/main.tsx` from the `@fontsource/space-grotesk` package, so it is built into the app and nothing is fetched from another site. |
 | `index.html` | The page the app loads in. `class="antialiased"` on `<html>` smooths the text, as Kith ATS's own app does: keep it. |
@@ -487,13 +487,11 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   (`runAgent`), Kith's own dictation for voice notes
   (`startDictationSession`), and taking a contact off the record (no call for
   it).
-- Three pieces of Kith ATS's own app are not in the kits yet, and this app has
-  a plain stand-in for each, in one place, to swap when they arrive: dates
-  with the exact time in a pop-up (`src/When.tsx`), setting a person's owner
+- This app has stand-ins for setting a person's owner
   and who knows them (the "Team" section of `person/ContactTab.tsx`, read-only
   here), and the dock at the foot of a person (the `footer` of
   `PersonDialog.tsx`, Yes and No only here). A company's logo found from its
-  website is the fourth: `src/CompanyLogo.tsx` shows a stored logo or an
+  website also needs lifting: `src/CompanyLogo.tsx` shows a stored logo or an
   initial.
 - A reason for a Yes or No is typed or picked, not spoken: `voice={false}` on
   the sheet in `src/people/Decide.tsx`. The comment there says how to turn

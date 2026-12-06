@@ -84,7 +84,7 @@ and where it stands here. Keep it true: change a row's status in the commit that
 | The dock at the foot: Yes and No until decided, then the stage | `components/CandidateDetail.tsx` | Matched | `PersonDialog.tsx` |
 | Voice notes | `components/VoiceCapture.tsx` | Not allowed: `startDictationSession` (CREDENTIALS) | |
 | Enrich a profile | `candidate-write-graph.ts` | Not allowed: `enrichCandidate` (PAID_OR_BULK_WORK) | |
-| Dates with the exact time in a pop-up | `@recruit/shared-ui` `RelativeDate` | Needs lifting (`src/When.tsx` stands in) | |
+| Dates with the exact time in a pop-up | Recruit UI `RelativeDate` | Matched | `src/When.tsx` |
 | A company's logo found from its website | `@recruit/shared-ui` | Needs lifting (`src/CompanyLogo.tsx` stands in) | |
 
 ## Rolodex (`/candidates`)
@@ -160,7 +160,6 @@ stand-in in one file, until it is lifted and both use it.
 | `RolodexCandidateCard` wiring | `components/RolodexCandidateCard.tsx` | Which job leads a card, its facts, the note and signal wording | `src/pages/rolodex/RolodexCard.tsx` composes `CandidateRelationshipCard` the same way |
 | `RolodexPreview` | `components/MajorFeatureEmptyStates.tsx` | The picture in the Rolodex's first-run blank slate | No picture |
 | `RemoteAuditFeed` | `packages/shared-ui/src/audit-feed.tsx`, `audit-graph.ts` | The audit trail: teammate and candidate filters, search, status pills, "Load more" | `CandidateActivityTimeline` with the category chips |
-| `RelativeDate` | `packages/shared-ui` | A date as words with the exact time in a pop-up | `src/When.tsx` |
 | Company logo from a website | `packages/shared-ui` | A logo for a company with none stored | `src/CompanyLogo.tsx` |
 | `OpenToWorkButton` | `components/candidate-detail/OpenToWorkButton.tsx` | Availability, with a follow-up date | A button and a select in `src/people/PersonDialog.tsx` |
 | `CandidateOwnership` | `components/CandidateOwnership.tsx` | Set a person's owner and who knows them | Read-only "Team" in `src/people/person/ContactTab.tsx` |
