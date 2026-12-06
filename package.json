@@ -15,7 +15,7 @@
     "check:auth": "node tools/auth-check.mjs"
   },
   "dependencies": {
-    "@epicbagel/saas-kit": "1.55.0",
+    "@epicbagel/saas-kit": "1.56.0",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#6fbbcfae1bc78f438c16dc61f77d477e64dcbc91",
