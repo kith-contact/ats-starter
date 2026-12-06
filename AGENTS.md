@@ -505,8 +505,9 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   SaaS Kit's `ResourceList` board. On a phone, `defaultStage` selects an opening
   column while preserving the stage order and the reader’s subsequent tab choice.
   The job board starts at the first stage with a visible candidate.
-  For a read-only board, supply the card, labels and empty state for its records
-  and omit `onMove`.
+  For leads, use `LeadCard` as the card, `leadBoardLabels` as the labels and
+  `leadBoardEmpty` as the empty state. All three come from
+  `@recruiteros/recruit-ui/recruit/lead-card`. Omit `onMove` for a read-only board.
 - In the frame, the kit's `BackBar` makes the page 16px too wide from 1024px
   up. `Job.tsx` shows it on a phone only (`visibility="mobile"`), as Kith
   ATS's own app does; on a desktop the way back is the menu.
