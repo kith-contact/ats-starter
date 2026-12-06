@@ -15,7 +15,7 @@ with its people three ways:
   ask why, and "Add to other project" puts someone on another job too.
 - **Screen**: the people you kept, with the next step for each ("I've reached
   out", "They've replied", …), how you contacted them, rule out and withdrew.
-- **Board**: everyone, a column for each stage, moved by a drag.
+- **Board** shows everyone by stage. Drag a card or use its move menu with a keyboard or touch. On a phone, the board opens on the first stage with someone in it.
 
 A job also has its brief (with must-haves to change in place), its placements
 and its documents: drop a file and Kith ATS reads it into the brief.
