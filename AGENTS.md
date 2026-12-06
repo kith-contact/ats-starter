@@ -177,7 +177,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's call-out ("make it yours in Claude Code") and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
-| `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
+| `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job" (on the list's search row, and in the empty state). The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | One job: its header, its tabs (Review, From calls, Screen, Present, Placements, Board, Documents, Audit, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
 | `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `FromCallsTab.tsx` (people a call suggests), `PresentTab.tsx` (profiles shared with the client and the live shortlist), `BriefVersions.tsx` (the brief's earlier versions), `DocumentsTab.tsx` (the brief's files: drop, download, delete), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
 | `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
@@ -205,7 +205,9 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 
 1. Write `src/pages/YourScreen.tsx`. Copy the shape of `Jobs.tsx`: a typed
    query string, a loader, `useLoad`, then `PageShell` > `PageHeader` > the
-   kit's `ResourceList`, which draws the search box, the list, and what to
+   kit's `ResourceList` (`Jobs.tsx` itself drops the visible header, as the
+   list is plainly the screen, and keeps a `Heading` with `visuallyHidden`; its "New job"
+   sits on the list's search row through `filterActions`), which draws the search box, the list, and what to
    show while loading, on an error and when there is nothing (`renderEmpty`,
    an `EmptyState`). A screen that is not a list uses a `Skeleton`, an `Alert`
    and an `EmptyState` itself.

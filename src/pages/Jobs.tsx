@@ -9,11 +9,11 @@ import { JobSummaryCard } from "@recruiteros/recruit-ui/recruit/job-summary-card
 import { Badge } from "@epicbagel/saas-kit/primitives/badge";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
+import { Heading } from "@epicbagel/saas-kit/primitives/heading";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
 import { FileDropzone } from "@epicbagel/saas-kit/primitives/file-dropzone";
 import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
-import { PageHeader } from "@epicbagel/saas-kit/primitives/page-header";
 import { PageShell } from "@epicbagel/saas-kit/primitives/page-shell";
 import { ResourceList } from "@epicbagel/saas-kit/primitives/resource-list";
 import { SentimentLabel } from "@epicbagel/saas-kit/primitives/sentiment-dot";
@@ -98,10 +98,8 @@ export function JobsPage() {
       <StartInClaude />
       {/* Kith Sourcing, at the top: once connected, drop a brief here to start a search in Kith; "Connect" until then. Yours to delete (see src/KithSourcing.tsx). */}
       <KithSourcing blank={jobs?.length === 0} />
-      <PageHeader title="Jobs" description="Each job you are working, who it is for and how its pipeline stands." actionsLayout="responsive">
-        {/* A search (and with it the job) starts from the drop zone above. "New job" is for one you already have. */}
-        {jobs?.length ? <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus />New job</Button> : null}
-      </PageHeader>
+      {/* No visible title: the screen is plainly the jobs list. Screen readers still get its heading. */}
+      <Heading level={1} visuallyHidden>Jobs</Heading>
       {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
       <ResourceList<Job>
         title="Jobs"
@@ -112,6 +110,9 @@ export function JobsPage() {
         error={error ? new Error(error) : null}
         refetch={reload}
         showFilters
+        // A search (and with it the job) starts from the drop zone above. "New job" is for one you already have:
+        // a quiet place on the search row, beside the filters and in their size, and in the empty state.
+        filterActions={jobs?.length ? <Button size="toolbar" variant="outline" onClick={() => setAdding(true)}><Plus />New job</Button> : undefined}
         filterSchema={[
           { id: "status", field: "status", label: "Status", type: "enum", options: [{ value: "OPEN", label: "Open" }, { value: "CLOSED", label: "Closed" }, { value: "ARCHIVED", label: "Archived" }] },
           ...(HAS_CLIENTS && clients.length ? [{ id: "client", field: "client", label: "Client", type: "enum" as const, options: clients.map(name => ({ value: name, label: name })) }] : []),

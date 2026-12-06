@@ -143,7 +143,7 @@ export function JobPage() {
       <BackBar visibility="mobile" label="Open jobs" href="/jobs" renderLink={({ href, className, children }) => <Link to={href} className={className}>{children}</Link>} />
       <PageHeader
         title={
-          <Stack as="span" direction="horizontal" gap="sm" align="center" minWidth="zero">
+          <Stack as="span" direction="horizontal" gap="sm" align="start" minWidth="zero">
             {job?.client ? <CompanyLogo company={job.client} size="md" /> : null}
             {job?.title ?? (notFound ? "Job not found" : "…")}
           </Stack>

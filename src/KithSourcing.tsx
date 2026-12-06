@@ -348,9 +348,10 @@ function JobSearch({ jobId }: { jobId: string }) {
     search.question ? "1 question for you" : null,
     shortlists ? `${shortlists} ${shortlists === 1 ? "shortlist" : "shortlists"}` : null,
   ].filter(Boolean).join(" · ");
-  const url = (search.question && search.replyUrl) || search.searchUrl;
+  // The search's own page in Kith Sourcing, where Kith ATS's "View in Kith Sourcing" goes (an https link, else none).
+  const url = search.searchUrl?.startsWith("https://") ? search.searchUrl : undefined;
   return (
-    // Kith's question as the message, or where the search stands; the strip opens Kith's own address for the search (an https link, else none).
+    // Kith's question as the message, or where the search stands; the whole block is one link into the search, in this tab.
     <FeaturePanel
       className={MARK}
       role="region"
@@ -358,7 +359,8 @@ function JobSearch({ jobId }: { jobId: string }) {
       data-kith-search={search.status ?? "NEW"}
       eyebrow={counts || undefined}
       footer={search.question ? <>Answer and review in <KithMark /></> : <>Review in <KithMark /></>}
-      footerHref={url?.startsWith("https://") ? url : undefined}
+      href={url}
+      target="_self"
     >
       {search.question ? search.question.text : search.status ? STANDS[search.status] : "Kith is reading the brief."}
     </FeaturePanel>
