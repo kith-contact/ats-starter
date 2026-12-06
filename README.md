@@ -84,6 +84,7 @@ it holds the defaults, and you (or your assistant) change it:
   "mode": "agency",
   "modules": ["hiring", "clients"],
   "brand": { "name": "My ATS", "colour": null, "logoUrl": null },
+  "companyLogoLookup": false,
   "stages": {},
   "repo": null,
   "vanilla": true
@@ -96,6 +97,7 @@ it holds the defaults, and you (or your assistant) change it:
   and `"gtm"`.
 - `brand`: the app's name, its accent colour as hex (`"#0f766e"`), and the
   address of a logo.
+- `companyLogoLookup` defaults to `false`. Client companies show their stored logo or initial. Set this to `true` and rebuild to look up a missing logo using the recorded website domain at ReplyNodes, then Google. The app’s own brand uses `brand.logoUrl`.
 - `stages`: your own word for a stage, such as `{ "SHORTLISTED": "Put
   forward" }`. Kith ATS has eleven stages and they are fixed: you can rename
   one here, not add or remove one.

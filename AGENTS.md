@@ -154,7 +154,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
-| `src/CompanyLogo.tsx` | A company's logo, or its initial when there is none: a job's client, and the app's own brand in the menu. |
+| `src/CompanyLogo.tsx` | Recruit UI’s company logo for clients and jobs. Domain lookups use the `companyLogoLookup` setting. The menu renders the app’s stored brand in colour. |
 | `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
@@ -490,9 +490,7 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 - This app has stand-ins for setting a person's owner
   and who knows them (the "Team" section of `person/ContactTab.tsx`, read-only
   here), and the dock at the foot of a person (the `footer` of
-  `PersonDialog.tsx`, Yes and No only here). A company's logo found from its
-  website also needs lifting: `src/CompanyLogo.tsx` shows a stored logo or an
-  initial.
+  `PersonDialog.tsx`).
 - A reason for a Yes or No is typed or picked, not spoken: `voice={false}` on
   the sheet in `src/people/Decide.tsx`. The comment there says how to turn
   speech on.

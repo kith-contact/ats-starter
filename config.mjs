@@ -14,6 +14,7 @@ export const DEFAULT_CONFIG = {
   mode: "agency",
   modules: ["hiring", "clients"],
   brand: { name: "My ATS", colour: null, logoUrl: null },
+  companyLogoLookup: false,
   stages: {},
   repo: null,
   vanilla: true,
@@ -58,6 +59,7 @@ export function checkConfig(value) {
     mode: file.mode === "in-house" ? "in-house" : file.mode === "agency" ? "agency" : DEFAULT_CONFIG.mode,
     modules: modules.length ? modules : [...DEFAULT_CONFIG.modules],
     brand: { name: words(brand.name, 60) || DEFAULT_CONFIG.brand.name, colour: hex(brand.colour), logoUrl: picture(brand.logoUrl) },
+    companyLogoLookup: file.companyLogoLookup === true,
     stages,
     repo: repository(file.repo),
     // Only `false` says the app has been made its own. A missing or odd value leaves the starting call-out up.

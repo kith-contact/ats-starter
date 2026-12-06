@@ -17,6 +17,8 @@ export interface KithConfig {
     /** A logo for the menu's header: an https address or a file of this app's ("/logo.svg"), or null. */
     logoUrl: string | null;
   };
+  /** Allow ReplyNodes and Google to look up missing logos from a recorded client website. */
+  companyLogoLookup: boolean;
   /** This app's own word for a stage, by the stage's id in Kith ATS: { "SHORTLISTED": "Put forward" }. */
   stages: { [stageId: string]: string | undefined };
   /** The GitHub repository this app's code lives in, as "owner/name", or null when the app has not been told. Kith's builder writes it. Never a secret. */

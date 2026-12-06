@@ -54,7 +54,7 @@ interface Job {
 }
 const JOB = `query Job($id: ID!) {
   job(id: $id) {
-    id title location status client { id name logoUrl } ${BRIEF_FIELDS}
+    id title location status client { id name website logoUrl } ${BRIEF_FIELDS}
     pipelineSummary { total }
     toReview: candidates(first: 1, filter: { stages: [SOURCED, LONGLIST], isDecided: false }) { totalCount }
     tranches(first: 50) { edges { node { id ordinal name narrative } } }

@@ -17,7 +17,7 @@
   "dependencies": {
     "@epicbagel/saas-kit": "1.53.0",
     "@fontsource/space-grotesk": "5.2.10",
-    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#accf3f15ad9f9c6a1fb12db6102b209efacb6166",
+    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#1ac6c15bd298f2f5192e8ea59a4976971d36cf7b",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",
