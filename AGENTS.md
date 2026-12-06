@@ -47,14 +47,21 @@ A new app opens with "This is your first draft. Make it yours in Claude Code."
 at the top of the first screen, a "Vanilla" tag beside the app's name, and
 "Build with Claude Code" in the menu. They tell the recruiter how
 to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
-`src/StartInClaude.tsx`.
+`src/StartInClaude.tsx`. Building the app is never one prompt and done, so
+the menu entry is there for good: once the app has changed, it opens "Keep
+building in Claude Code", with a prompt for the next change (read CLAUDE.md,
+BRIEF.md and the recent git log, ask what to change next, build it).
 
 - **When you ship your first real change to the app, set `"vanilla": false`
   in `kith.config.json` in the same commit.** The app is then no longer
-  vanilla, and the call-out, the tag and the menu entry go by themselves. Say
-  in one line that you did it. A change to `kith.config.json` alone (a name, a
-  colour, a stage word) is not a first change: leave it `true`.
-- If the recruiter wants the call-out back, set it to `true` again.
+  vanilla: the call-out and the tag go by themselves, and the menu's "Build
+  with Claude Code" opens the "Keep building" dialog instead. Say in one line
+  that you did it. A change to `kith.config.json` alone (a name, a colour, a
+  stage word) is not a first change: leave it `true`.
+- **Never remove "Build with Claude Code" from the menu**, when you set
+  `vanilla` or at any other time, unless the recruiter asks you to in so many
+  words. It is how they get back to you for the next change.
+- If the recruiter wants the call-out back, set `vanilla` to `true` again.
 - It is theirs to restyle or remove. To remove it for good, delete the file
   and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`,
   and `startInClaude` in `tools/check.mjs`.
@@ -167,7 +174,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/CompanyLogo.tsx` | Recruit UI’s company logo for clients and jobs. Domain lookups use the `companyLogoLookup` setting. The menu renders the app’s stored brand in colour. |
-| `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
+| `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's call-out ("make it yours in Claude Code") and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |

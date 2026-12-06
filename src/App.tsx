@@ -36,7 +36,7 @@ import { PlacementsPage } from "./pages/placements/Placements";
 import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
-import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
+import { BuildInClaude, SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 
 /**
  * Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own.
@@ -214,8 +214,9 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 
   return (
     <TooltipProvider>
-      {/* The "Vanilla" tag, the menu's "Build with Claude Code" and this provider belong to src/StartInClaude.tsx. */}
+      {/* The "Vanilla" tag, the menu's "Build with Claude Code" and these providers belong to src/StartInClaude.tsx. */}
       <SignsInWithKith.Provider value={!!person}>
+      <BuildInClaude>
       <AppLayout
         sidebar={<Menu name={name} callsWaiting={workspace.data?.viewer.alertCounts?.unmatchedCalls ?? 0} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
         sidebarStorageKey="ats-sidebar"
@@ -234,6 +235,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
           <Route path="*" element={<Navigate to={SCREENS[0].path} replace />} />
         </Routes>
       </AppLayout>
+      </BuildInClaude>
       </SignsInWithKith.Provider>
     </TooltipProvider>
   );
@@ -243,7 +245,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 function Menu({ name, callsWaiting, person, canSignOut, onSignedOut }: { name: string; /** Calls waiting to be matched to someone: the number beside "Calls". */ callsWaiting: number; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
-  const startInClaude = useStartInClaude(); // null once kith.config.json says the app is no longer vanilla
+  const startInClaude = useStartInClaude(); // the call-out while vanilla, the "Keep building" dialog after. Always in the menu.
   return (
     <Sidebar collapsible="icon" mobileLabel="Menu">
       <SidebarHeader border="bottom" minHeight="header" padding="wide" justify="center">
@@ -291,11 +293,9 @@ function Menu({ name, callsWaiting, person, canSignOut, onSignedOut }: { name: s
                   {screen.path === "/calls" && callsWaiting ? <SidebarMenuBadge>{callsWaiting}</SidebarMenuBadge> : null}
                 </SidebarMenuItem>
               ))}
-              {startInClaude ? (
-                <SidebarMenuItem>
-                  <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { startInClaude(); setOpenMobile(false); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : null}
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { setOpenMobile(false); startInClaude(); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
