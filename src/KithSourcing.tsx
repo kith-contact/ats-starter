@@ -213,14 +213,16 @@ export function BriefDrop({ startLink }: { startLink: string | null }) {
   const [state, setState] = useState<DropZoneState>("idle");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [opening, setOpening] = useState<string | null>(null);
+  const [searchUrl, setSearchUrl] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
 
-  // "Brief sent", a moment of loading screen, then the search in Kith.
+  // "Brief sent to Kith" for a moment, then a loading screen, then the search in Kith.
   useEffect(() => {
-    if (!opening) return;
-    const leave = window.setTimeout(() => window.location.assign(opening), 1_600);
-    return () => window.clearTimeout(leave);
-  }, [opening]);
+    if (!searchUrl) return;
+    const show = window.setTimeout(() => setOpening(true), 900);
+    const leave = window.setTimeout(() => window.location.assign(searchUrl), 1_600);
+    return () => { window.clearTimeout(show); window.clearTimeout(leave); };
+  }, [searchUrl]);
 
   async function send(files: File[]) {
     const file = files[0];
@@ -237,7 +239,7 @@ export function BriefDrop({ startLink }: { startLink: string | null }) {
       });
       setState("done");
       // Only an https address opens: Kith ATS gives Kith's own.
-      if (search.searchUrl.startsWith("https://")) setOpening(search.searchUrl);
+      if (search.searchUrl.startsWith("https://")) setSearchUrl(search.searchUrl);
     } catch (caught) {
       setState("idle");
       setProblem(`${failure(caught)}${startLink ? " You can start it in Kith instead." : ""}`);
@@ -262,7 +264,7 @@ export function BriefDrop({ startLink }: { startLink: string | null }) {
       {/* The fallback: Kith's own app, where a brief is written in a conversation. Shown when the drop failed. */}
       {problem && startLink ? <div><StartSearchButton link={startLink} /></div> : null}
       <Text size="xs" tone="muted">Sourcing powered by Kith</Text>
-      <ThinkingScreen open={opening !== null} messages={["Opening Kith…"]} />
+      <ThinkingScreen open={opening} messages={["Opening Kith…"]} />
     </Stack>
   );
 }
