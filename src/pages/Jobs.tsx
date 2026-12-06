@@ -23,7 +23,7 @@ import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
-import { KithSourcing, useOnReturn } from "../KithSourcing";
+import { KithSourcing, useKithConnected, useOnReturn } from "../KithSourcing";
 import { StartInClaude } from "../StartInClaude";
 import { DOCUMENT_TYPES } from "../upload";
 import { addJobDocument } from "./job/DocumentsTab";
@@ -87,6 +87,7 @@ export function JobsPage() {
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, any>>({ status: "OPEN" });
+  const kithConnected = useKithConnected();
   const shown = jobs?.filter(job => (job.status === "ARCHIVED") === (filters.status === "ARCHIVED") && kept(job, filters));
   const clients = [...new Set((jobs ?? []).flatMap(job => (job.client ? [job.client.name] : [])))].sort();
   // A search started in Kith makes its job by itself: read the jobs again when the person comes back to this tab.
@@ -112,7 +113,7 @@ export function JobsPage() {
         showFilters
         // A search (and with it the job) starts from the drop zone above. "New job" is for one you already have:
         // a quiet place on the search row, beside the filters and in their size, and in the empty state.
-        filterActions={jobs?.length ? <Button size="toolbar" variant="outline" onClick={() => setAdding(true)}><Plus />New job</Button> : undefined}
+        filterActions={jobs?.length && !kithConnected ? <Button size="toolbar" variant="outline" onClick={() => setAdding(true)}><Plus />New job</Button> : undefined}
         filterSchema={[
           { id: "status", field: "status", label: "Status", type: "enum", options: [{ value: "OPEN", label: "Open" }, { value: "CLOSED", label: "Closed" }, { value: "ARCHIVED", label: "Archived" }] },
           ...(HAS_CLIENTS && clients.length ? [{ id: "client", field: "client", label: "Client", type: "enum" as const, options: clients.map(name => ({ value: name, label: name })) }] : []),
@@ -130,7 +131,7 @@ export function JobsPage() {
         renderItem={job => <JobCard key={job.id} job={job} onOpen={() => navigate(`/jobs/${job.id}`)} />}
         renderEmpty={() => jobs?.length
           ? <EmptyState variant="search" size="md" icon={Briefcase} title="No jobs match this view" description="Try another filter or search." />
-          : <EmptyState variant="empty" size="md" icon={Briefcase} title="No jobs yet." description="Searches you start show up here as jobs. You can add one by hand too." action={{ label: "New job", onClick: () => setAdding(true), variant: "outline" }} />}
+          : <EmptyState variant="empty" size="md" icon={Briefcase} title="No jobs yet." description={kithConnected ? "Drop a brief above. The search shows up here as a job." : "Searches you start show up here as jobs. You can add one by hand too."} action={kithConnected ? undefined : { label: "New job", onClick: () => setAdding(true), variant: "outline" }} />}
       />
       {adding ? <NewJobDialog onClose={() => setAdding(false)} onCreated={id => navigate(`/jobs/${id}`)} /> : null}
     </PageShell>
