@@ -42,8 +42,8 @@ The first thing you see after signing in is a call-out headed "This is your
 first draft. Make it yours in Claude Code." It is the answer to "what do I do
 now?": see "Your first change" below.
 
-Below it, while you have no jobs, is "Connect Kith Sourcing": see "Kith
-Sourcing" below.
+Above your jobs is Kith Sourcing ("Need people for a role?" until it is
+connected, then a place to drop a brief): see "Kith Sourcing" below.
 
 It is made to be extended by an AI coding assistant. Open this folder in one
 and say what you want: "add a screen that lists everyone I have placed". The
@@ -140,14 +140,17 @@ retires all three (your assistant is told to set it). It is one file,
 
 ## Kith Sourcing
 
-Kith Sourcing finds the people. You start a search in Kith: tell it who you
-need, and Kith creates the job here and delivers each shortlist onto it. Your
+Kith Sourcing finds the people. You start a search by giving Kith a brief,
+and Kith creates the job here and delivers each shortlist onto it. Your
 workspace connects it once.
 
-- **Starting a search.** Once connected, the jobs screen has "Start a search
-  with Kith Sourcing" beside "New job", and a prompt above your jobs. Both
-  open Kith in a new tab. Write the brief there, come back, and the job is on
-  the list. It cannot be hidden: sourcing is the point.
+- **Starting a search.** Once connected, the jobs screen opens with "Drop a
+  brief to start a search": drop a spec, call notes or screenshots (or tap to
+  choose one), and the app hands it to Kith and opens the search there. The
+  job shows on the list, tagged "Synced from Kith", while Kith reads the
+  brief. If the drop fails, the app says why and offers "Start a search with
+  Kith Sourcing", which opens Kith, where you can write the brief instead.
+  It cannot be hidden: sourcing is the point.
 
 - **The prompt.** Until it is connected, the app says so where there is
   nothing else to look at: the jobs screen with no jobs, and a job with

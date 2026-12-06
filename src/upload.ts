@@ -2,7 +2,8 @@
 // (POST /api/upload: the page rules let a page talk to this app only). It
 // resolves to the file's key, which the caller then names in the call the file
 // is for: `attachCandidateDocument`, `addCandidateFromCv` or `addJobDocument`.
-// server.mjs fixes what may be sent: these purposes, these kinds of file, 15 MB.
+// server.mjs fixes what may be sent: these purposes, these kinds of file (documents, and for a
+// dropped brief CSV and images too), 15 MB.
 import { ApiError } from "./api";
 
 export type UploadPurpose = "CANDIDATE_DOCUMENT" | "CV" | "JOB_DOCUMENT";
@@ -11,7 +12,7 @@ export interface Uploaded { key: string; filename: string; mimeType: string }
 /** What a file picker offers: a PDF, a Word document, Markdown, plain text or HTML. */
 export const DOCUMENT_TYPES = ".pdf,.docx,.md,.txt,.html,.htm,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html";
 
-const BY_EXTENSION: Record<string, string> = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown", html: "text/html", htm: "text/html" };
+const BY_EXTENSION: Record<string, string> = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown", html: "text/html", htm: "text/html", csv: "text/csv", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 /** The file's type as the browser gave it, or guessed from its name. */
 const typeOf = (file: File) => file.type || BY_EXTENSION[file.name.split(".").pop()?.toLowerCase() ?? ""] || "text/plain";
 

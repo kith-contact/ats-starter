@@ -92,7 +92,7 @@ export function RolodexPage() {
             actions={<Button onClick={() => setAdding(true)}><Plus />Add your first person</Button>}
           />
           {/* Nobody yet: Kith Sourcing is one way to find people. Yours to delete (see src/KithSourcing.tsx). */}
-          <KithSourcing blank compact />
+          <KithSourcing blank />
         </>
       ) : (
         <>

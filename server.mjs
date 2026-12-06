@@ -528,7 +528,8 @@ async function graphqlAs(session, req, res, query, variables) {
 // There is no route that reads a file back: a document is opened from the link
 // Kith ATS gives for it (`cvUrl`, `downloadUrl`), in a new tab.
 const UPLOAD_PURPOSES = ["CANDIDATE_DOCUMENT", "CV", "JOB_DOCUMENT"];
-const UPLOAD_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/markdown", "text/plain", "text/html"];
+// The images and CSV are for a brief dropped on the jobs screen (screenshots of a spec, call notes), which Kith reads itself.
+const UPLOAD_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/markdown", "text/plain", "text/html", "text/csv", "image/png", "image/jpeg", "image/webp"];
 const UPLOAD_LIMIT = 15_000_000; // bytes. A host may allow less: Vercel stops a request at 4.5 MB.
 const CREATE_UPLOAD_URL = `mutation AppUpload($input: CreateUploadUrlInput!) { createUploadUrl(input: $input) { key uploadUrl } }`;
 
@@ -556,7 +557,7 @@ async function upload(req, res) {
   const ownerId = text(asked.get("ownerId"), 120);
   const mimeType = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
   if (!UPLOAD_PURPOSES.includes(purpose) || !filename || /[\u0000-\u001f\/\\]/.test(filename)) return fail(res, 400, "APP_BAD_REQUEST", "Say what the file is for and what it is called.");
-  if (!UPLOAD_TYPES.includes(mimeType)) return fail(res, 415, "APP_FILE_TYPE", "That kind of file can't be uploaded. Use a PDF, a Word document (DOCX), Markdown, plain text or HTML.");
+  if (!UPLOAD_TYPES.includes(mimeType)) return fail(res, 415, "APP_FILE_TYPE", "That kind of file can't be uploaded. Use a PDF, a Word document (DOCX), Markdown, plain text, HTML, CSV or a PNG, JPEG or WebP image.");
   if (Number(req.headers["content-length"]) > UPLOAD_LIMIT) return fail(res, 413, "APP_FILE_TOO_LARGE", "That file is too large. 15 MB at most.");
   const bytes = await readBytes(req, UPLOAD_LIMIT);
   if (!bytes) return fail(res, 413, "APP_FILE_TOO_LARGE", "That file is too large. 15 MB at most.");

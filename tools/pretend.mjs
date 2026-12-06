@@ -143,6 +143,9 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     shortlists: [],
     startFails: false,
     started: [], // the job ids startKithSearch was asked for
+    kithDraft: false, // a job Kith made from a brief it is still reading: a draft with a search
+    brief: "works", // how starting a search from a brief goes: "works", "refused" (Kith ATS refuses this app the call) or "down" (Kith can't be reached)
+    briefs: [], // what startKithSearchFromBrief was sent
     sent: [], // every change asked for: { name, input }
   };
   const place = id => world.people.find(p => p.id === id);
@@ -168,10 +171,11 @@ export function pretendWorkspace({ withPeople = false } = {}) {
   const reads = {
     Workspace: () => ({ viewer: { workspace: { name: "Pretend Workspace" }, alertCounts: { unmatchedCalls: world.unmatchedCalls.length } } }),
     // The jobs screen: the open job, and (with people) a closed and an archived one for its chips.
-    OpenJobs: () => ({ jobs: list(world.hasJob ? [jobRow(), ...(withPeople ? [
+    OpenJobs: () => ({ jobs: list([...(world.kithDraft ? [{ id: "job_9", title: "Untitled role", location: null, status: "DRAFT", createdAt: ago(0), updatedAt: ago(0), client: null, kithSearch: { status: "DRAFT" }, pipelineSummary: { total: 0, lastChangedAt: null, stages: [] } }] : []), ...(world.hasJob ? [jobRow(), ...(withPeople ? [
       { id: "job_3", title: "Customer Success Lead", location: "Manchester", status: "CLOSED", createdAt: ago(200), updatedAt: ago(90), client: null, pipelineSummary: { total: 0, lastChangedAt: null, stages: [] } },
       { id: "job_4", title: "Sales Development Representative", location: null, status: "ARCHIVED", createdAt: ago(400), updatedAt: ago(300), client: null, pipelineSummary: null },
-    ] : [])] : []) }),
+      { id: "job_5", title: "A lead's private brief", location: null, status: "DRAFT", createdAt: ago(3), updatedAt: ago(3), client: null, kithSearch: null, pipelineSummary: null },
+    ] : [])] : [])]) }),
     Clients: () => ({ companies: list(world.companies.filter(c => !c.isArchived)) }),
     JobChoices: () => ({ jobs: list([jobRow(), { id: "job_2", title: "Head of Revenue Operations", client: { name: "Harbour & Vale" } }]) }),
     Job: () => ({ job: jobRow(), users: list(TEAM) }),
@@ -247,6 +251,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     Stages: () => ({ job: { candidates: list(world.people) } }),
   };
   const writes = {
+    StartFromBrief: input => {
+      world.briefs.push(input);
+      if (world.brief === "refused") throw Object.assign(new Error("startKithSearchFromBrief can't be run by an app signed in with Kith."), { code: "FORBIDDEN" });
+      if (world.brief === "down") throw Object.assign(new Error("KITH failed. Try again."), { code: "UPSTREAM_FAILED" });
+      return { startKithSearchFromBrief: { searchId: "s_9", searchUrl: "https://kith.example/app/s_9" } };
+    },
     StartSearch: input => {
       world.started.push(input.jobId);
       if (world.startFails) return { startKithSearch: { outcome: "FAILED", error: "Kith did not answer.", kithSearch: null } };
@@ -350,7 +360,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
   world.answer = (query, variables) => {
     const name = /^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1];
     if (reads[name]) return { data: reads[name](variables ?? {}) };
-    if (writes[name]) { world.sent.push({ name, input: variables?.input }); return { data: writes[name](variables?.input ?? {}, query) }; }
+    if (writes[name]) {
+      world.sent.push({ name, input: variables?.input });
+      // A write that throws with a `code` is refused as Kith ATS refuses: no data, the error and its code.
+      try { return { data: writes[name](variables?.input ?? {}, query) }; }
+      catch (error) { if (!error.code) throw error; return { data: null, errors: [{ message: error.message, extensions: { code: error.code } }] }; }
+    }
     return { errors: [{ message: `The pretend Kith ATS has no answer for "${name ?? query.slice(0, 60)}". Add one to tools/pretend.mjs.` }] };
   };
   return world;

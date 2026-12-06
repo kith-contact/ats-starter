@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { Briefcase, Plus } from "lucide-react";
 import { JobClientBadge } from "@recruiteros/recruit-ui/recruit/job-client-badge";
 import { JobSummaryCard } from "@recruiteros/recruit-ui/recruit/job-summary-card";
+import { Badge } from "@epicbagel/saas-kit/primitives/badge";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { EmptyState } from "@epicbagel/saas-kit/primitives/empty-state";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
@@ -22,8 +23,8 @@ import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
 import { FormDialog } from "../FormDialog";
 import { hasModule } from "../config";
-import { KithSourcing, StartSearchButton, useOnReturn, useStartSearchLink } from "../KithSourcing";
-import { StartInClaude, useCallOutShowing } from "../StartInClaude";
+import { KithSourcing, useOnReturn } from "../KithSourcing";
+import { StartInClaude } from "../StartInClaude";
 import { DOCUMENT_TYPES } from "../upload";
 import { addJobDocument } from "./job/DocumentsTab";
 import { KIND } from "../stages";
@@ -34,6 +35,10 @@ export interface Job {
   title: string;
   location: string | null;
   status: "OPEN" | "DRAFT" | "CLOSED" | "ARCHIVED";
+  /** The job's search in Kith Sourcing, if it has one. A draft with one is a search Kith is still reading. */
+  kithSearch: { status: string | null } | null;
+  /** Set by this screen: a draft Kith is still reading, listed as open. */
+  fromKith?: boolean;
   createdAt: string;
   updatedAt: string;
   client: Company | null;
@@ -41,23 +46,35 @@ export interface Job {
 }
 
 const OPEN_JOBS = `query OpenJobs($after: String) {
-  jobs(first: 100, after: $after, filter: { statuses: [OPEN, CLOSED, ARCHIVED] }) {
-    edges { node { id title location status createdAt updatedAt client { name website logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
+  jobs(first: 100, after: $after, filter: { statuses: [OPEN, DRAFT, CLOSED, ARCHIVED] }) {
+    edges { node { id title location status createdAt updatedAt client { name website logoUrl } kithSearch { status } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
 
-/** Every job but drafts, newest first. */
-const loadJobs = async () => (await allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/**
+ * A draft Kith made from a brief: listed as open, tagged "Synced from Kith", until Kith names the role.
+ * Every other draft (a private brief behind a lead's shortlist) stays out.
+ */
+export const isKithDraft = (job: Job) => job.status === "DRAFT" && !!job.kithSearch;
+
+/** Every job but drafts (a Kith search's draft aside), newest first. A Kith draft is listed as open. */
+const loadJobs = async () => (await allPages<Job>(async after => (await gql<{ jobs: Connection<Job> }>(OPEN_JOBS, { after })).jobs))
+  .filter(job => job.status !== "DRAFT" || isKithDraft(job))
+  .map(job => (isKithDraft(job) ? { ...job, status: "OPEN" as const, fromKith: true } : job))
+  .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
 // ─── THE CHIPS AND THE FILTERS ──────────────────────────────────────────────
-// The screen opens on the open jobs. Archived jobs show only under "Archived".
-const CHIPS = [
-  { id: "all", label: "All", filters: {} },
-  { id: "open", label: "Open", filters: { status: "OPEN" } },
-  { id: "closed", label: "Closed", filters: { status: "CLOSED" } },
-  { id: "archived", label: "Archived", filters: { status: "ARCHIVED" } },
-];
+// The screen opens on the open jobs. Archived jobs show only under "Archived". Each chip says how many it holds.
+const chips = (jobs: Job[] = []) => {
+  const count = (status: Job["status"]) => jobs.filter(job => job.status === status).length;
+  return [
+    { id: "open", label: "Open", filters: { status: "OPEN" }, count: count("OPEN") },
+    { id: "closed", label: "Closed", filters: { status: "CLOSED" }, count: count("CLOSED") },
+    { id: "archived", label: "Archived", filters: { status: "ARCHIVED" }, count: count("ARCHIVED") },
+    { id: "all", label: "All", filters: {}, count: jobs.filter(job => job.status !== "ARCHIVED").length },
+  ];
+};
 const kept = (job: Job, filters: Record<string, any>) => (!filters.status || job.status === filters.status) && (!filters.client || job.client?.name === filters.client);
 
 /** Stages that are not "in pipeline": placed and ruled out. (People waiting for a first look are counted apart, as "To review".) */
@@ -72,22 +89,19 @@ export function JobsPage() {
   const [filters, setFilters] = useState<Record<string, any>>({ status: "OPEN" });
   const shown = jobs?.filter(job => (job.status === "ARCHIVED") === (filters.status === "ARCHIVED") && kept(job, filters));
   const clients = [...new Set((jobs ?? []).flatMap(job => (job.client ? [job.client.name] : [])))].sort();
-  const callOutShowing = useCallOutShowing();
   // A search started in Kith makes its job by itself: read the jobs again when the person comes back to this tab.
   useOnReturn(reload);
-  const startSearch = useStartSearchLink();
 
   return (
     <PageShell width="wide" padding="relaxed">
       {/* First-run call-out: how to start changing this app in Claude Code. Yours to delete (see src/StartInClaude.tsx). */}
       <StartInClaude />
+      {/* Kith Sourcing, at the top: once connected, drop a brief here to start a search in Kith; "Connect" until then. Yours to delete (see src/KithSourcing.tsx). */}
+      <KithSourcing blank={jobs?.length === 0} />
       <PageHeader title="Jobs" description="Each job you are working, who it is for and how its pipeline stands." actionsLayout="responsive">
-        {/* Once Kith Sourcing is connected, a search (and with it the job) starts in Kith: the first button. "New job" is for one you already have. */}
-        {startSearch ? <StartSearchButton link={startSearch} /> : null}
-        <Button size="sm" variant={startSearch ? "outline" : "default"} onClick={() => setAdding(true)}><Plus />New job</Button>
+        {/* A search (and with it the job) starts from the drop zone above. "New job" is for one you already have. */}
+        {jobs?.length ? <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus />New job</Button> : null}
       </PageHeader>
-      {/* Kith Sourcing: "Start a search" once connected (large while there are no jobs), "Connect" until then. Small under the call-out above, so the screen has one large thing. Yours to delete (see src/KithSourcing.tsx). */}
-      <KithSourcing blank={jobs?.length === 0} compact={callOutShowing} />
       {/* The kit's list: the search box, the grid, and what to show while loading, on an error and when empty. */}
       <ResourceList<Job>
         title="Jobs"
@@ -105,7 +119,7 @@ export function JobsPage() {
         filters={filters}
         onFiltersChange={setFilters}
         filterPredicate={() => true} // `shown` is already what the chips and filters keep
-        quickFilters={CHIPS}
+        quickFilters={chips(jobs)}
         quickFiltersAppearance="underline"
         showViewToggle={false}
         searchTerm={search}
@@ -115,7 +129,7 @@ export function JobsPage() {
         renderItem={job => <JobCard key={job.id} job={job} onOpen={() => navigate(`/jobs/${job.id}`)} />}
         renderEmpty={() => jobs?.length
           ? <EmptyState variant="search" size="md" icon={Briefcase} title="No jobs match this view" description="Try another filter or search." />
-          : <EmptyState variant="empty" size="md" icon={Briefcase} title="No open jobs yet" description="Open your first job to start adding people to it." action={{ label: "New job", onClick: () => setAdding(true) }} />}
+          : <EmptyState variant="empty" size="md" icon={Briefcase} title="No jobs yet." description="Searches you start show up here as jobs. You can add one by hand too." action={{ label: "New job", onClick: () => setAdding(true), variant: "outline" }} />}
       />
       {adding ? <NewJobDialog onClose={() => setAdding(false)} onCreated={id => navigate(`/jobs/${id}`)} /> : null}
     </PageShell>
@@ -138,7 +152,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
       badge={job.client ? <JobClientBadge name={job.client.name} title={`Client: ${job.client.name}`} /> : undefined}
       facts={[
         ...(job.location ? [{ id: "location", label: "Location", value: job.location }] : []),
-        { id: "status", label: "Status", value: <SentimentLabel sentiment={job.status === "OPEN" ? "positive" : "neutral"}>{job.status.toLowerCase()}</SentimentLabel> },
+        { id: "status", label: "Status", value: <SentimentLabel sentiment={job.status === "OPEN" && !job.fromKith ? "positive" : "neutral"}>{job.fromKith ? "draft" : job.status.toLowerCase()}</SentimentLabel> },
         { id: "waiting", label: "To review", value: waiting ? <Text as="span" variant="inherit" weight="medium" tone="warning">{waiting}</Text> : quiet(0) },
         { id: "moving", label: "In pipeline", value: moving ? <Text as="span" variant="inherit" weight="medium">{moving}</Text> : quiet(0) },
         { id: "total", label: "Total", value: quiet(job.pipelineSummary?.total ?? 0) },
@@ -146,6 +160,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
         { id: "created", label: "Created", value: <When value={job.createdAt} tone="muted" /> },
       ]}
       onSelect={onOpen}
+      footer={job.fromKith ? <Badge variant="primary" shape="rounded" size="micro-compact" font="mono" transform="uppercase" data-from-kith>Synced from Kith</Badge> : undefined}
     />
   );
 }
