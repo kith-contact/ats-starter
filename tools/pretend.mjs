@@ -107,7 +107,7 @@ const pitches = () => [
 
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
 export function pretendWorkspace({ withPeople = false } = {}) {
-  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: 1,
+  const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: withPeople ? 3 : 1,
     companyName: withPeople ? "Harbour & Vale" : null, description: "Sell real-time visibility to heads of logistics at UK retailers.", salaryMin: 90000, salaryMax: 110000,
     mustHaves: ["Closed six-figure deals with UK shippers"], niceToHaves: ["Logistics software"], redFlags: [] };
   const world = {
@@ -133,6 +133,9 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       { candidate: { id: "c_21", name: "Sam Oyelaran", currentTitle: null, currentCompany: null, location: null, photoUrl: null, linkedinUrl: null, email: null, favouritedAt: null }, call: { id: "call_3", heldAt: ago(30) }, grade: "C", reason: null, suggestedAction: null, blockers: [], status: "DISMISSED", dismissedAt: ago(2) },
     ] : [],
     rules: withPeople ? { criteria: [{ name: "Sold to enterprise buyers", weight: "MUST_HAVE", signal: "named six-figure deals" }, { name: "Stayed two years or more somewhere", weight: "IMPORTANT", signal: null }, { name: "Logistics or supply chain", weight: "NICE_TO_HAVE", signal: null }], redFlags: [{ name: "Job hopping", pattern: "three roles in three years" }], voiceGuide: "Plain and brief. First names. One question at the end.", outreachTones: [{ channel: "EMAIL", tone: "Three short paragraphs. Open with something they did." }] } : null,
+    portal: null, // the job's live shortlist, once made
+    jobShares: withPeople ? [{ id: "sh_0", url: "https://ats.example/p/tok0", status: "ACTIVE", isAnonymised: true, clientNote: "Strongest of the three on enterprise deals.", viewCount: 3, lastViewedAt: ago(1), createdAt: ago(5), clientResponse: { response: "INTERESTED", question: "Can she start in March?", respondedAt: ago(1) }, candidate: { id: "c_6", name: "Aisha Bello", currentTitle: "Senior Account Executive", currentCompany: "Zencargo" } }] : [],
+    drafts: [{ id: "od_1", channel: "EMAIL", subject: "A role at Harbour & Vale", body: "Hi Alexandra, a short note about a role I think fits.", status: "DRAFT" }],
     storage: "", // where a file's bytes go: tools/check.mjs points it at the pretend Kith ATS, which keeps what it is sent
     jobDocuments: withPeople ? [{ id: "jd_1", filename: "Senior AE job spec.pdf", kind: "SPEC", sizeBytes: 182044, summary: "The role, the team and the buyer it sells to.", isProcessing: false, uploadedAt: ago(41), downloadUrl: "https://storage.example/jd_1?signed=1" }] : [],
     connection: { status: "DISCONNECTED", isConfigured: !withPeople, viewerCanManage: true, error: null, workspaceName: null },
@@ -163,8 +166,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
 
   // ─── THE ANSWERS ──────────────────────────────────────────────────────────
   const reads = {
-    Workspace: () => ({ viewer: { workspace: { name: "Pretend Workspace" } } }),
-    OpenJobs: () => ({ jobs: list(world.hasJob ? [jobRow()] : []) }),
+    Workspace: () => ({ viewer: { workspace: { name: "Pretend Workspace" }, alertCounts: { unmatchedCalls: world.unmatchedCalls.length } } }),
+    // The jobs screen: the open job, and (with people) a closed and an archived one for its chips.
+    OpenJobs: () => ({ jobs: list(world.hasJob ? [jobRow(), ...(withPeople ? [
+      { id: "job_3", title: "Customer Success Lead", location: "Manchester", status: "CLOSED", createdAt: ago(200), updatedAt: ago(90), client: null, pipelineSummary: { total: 0, lastChangedAt: null, stages: [] } },
+      { id: "job_4", title: "Sales Development Representative", location: null, status: "ARCHIVED", createdAt: ago(400), updatedAt: ago(300), client: null, pipelineSummary: null },
+    ] : [])] : []) }),
     Clients: () => ({ companies: list(world.companies.filter(c => !c.isArchived)) }),
     JobChoices: () => ({ jobs: list([jobRow(), { id: "job_2", title: "Head of Revenue Operations", client: { name: "Harbour & Vale" } }]) }),
     Job: () => ({ job: jobRow(), users: list(TEAM) }),
@@ -206,6 +213,19 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     PersonShares: ({ ids }) => ({ profileShares: list(world.shares.filter(share => share.candidateId === ids[0])) }),
     JobDocuments: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
     JobDocumentLink: () => ({ job: { id: job.id, documents: list(world.jobDocuments) } }),
+    // A job's Audit and Present tabs, and the earlier versions of its brief
+    JobAudit: ({ filter }) => ({ job: { id: job.id, auditTrail: list([
+      { id: "a_2", kind: "STAGE", occurredAt: ago(3), actor: { label: "Sam Carter", user: ME }, job: { id: job.id, title: job.title }, candidate: { id: "c_5", name: "Jonas Lindqvist" }, fromStage: "SOURCED", toStage: "LONGLIST", decision: "YES", reason: "Right tenure / level", noteText: null, agentName: null, agentStatus: null },
+      { id: "a_1", kind: "STAGE", occurredAt: ago(7), actor: { label: "Sam Carter", user: ME }, job: { id: job.id, title: job.title }, candidate: { id: "c_7", name: "Greg Hollis" }, fromStage: "SOURCED", toStage: "REJECTED", decision: "NO", reason: "Too junior", noteText: null, agentName: null, agentStatus: null },
+    ].filter(() => !filter?.category || filter.category === "DECISIONS")) } }),
+    BriefVersions: () => ({ job: { id: job.id, briefRevisions: list([
+      { revision: 1, isCurrent: false, summary: "The brief as first written.", createdAt: ago(41), changes: [], brief: { title: "Senior Account Executive", companyName: null, description: "Sell visibility software.", location: "London", salaryMin: null, salaryMax: null, mustHaves: [], niceToHaves: [], redFlags: [] } },
+      { revision: 2, isCurrent: false, summary: "Sam Carter edited the brief.", createdAt: ago(20), changes: [{ kind: "ADDED", field: "MUST_HAVES", value: "Closed six-figure deals with UK shippers", previousValue: null }, { kind: "SET", field: "SALARY_MAX", value: "110000", previousValue: null }], brief: { title: job.title, companyName: job.companyName, description: job.description, location: job.location, salaryMin: 90000, salaryMax: 110000, mustHaves: job.mustHaves, niceToHaves: [], redFlags: [] } },
+      { revision: 3, isCurrent: true, summary: null, createdAt: ago(1), changes: [], brief: { title: job.title, companyName: job.companyName, description: job.description, location: job.location, salaryMin: 90000, salaryMax: 110000, mustHaves: job.mustHaves, niceToHaves: job.niceToHaves, redFlags: [] } },
+    ]) } }),
+    JobShares: () => ({ profileShares: list(world.shares.length ? world.shares.map(share => ({ ...share, viewCount: 0, lastViewedAt: null, createdAt: ago(0), clientResponse: null, candidate: person(share.candidateId) })) : world.jobShares) }),
+    JobPortal: () => ({ job: { id: job.id, portal: world.portal } }),
+    StoredDrafts: ({ id }) => ({ jobCandidate: { id, outreachDrafts: list(id === "p_3" ? world.drafts : []) } }),
     // Calls (src/pages/calls/) and Rules (src/pages/rules/)
     UnmatchedCalls: ({ filter }) => ({ unmatchedCalls: { ...list(world.unmatchedCalls.filter(call => (filter?.hasSuggestedCandidates == null || call.suggestedCandidates.length > 0 === filter.hasSuggestedCandidates) && (!filter?.sources || filter.sources.includes(call.source)) && (!filter?.search || `${call.title} ${call.participants.map(p => p.name).join(" ")}`.toLowerCase().includes(filter.search.toLowerCase())))), hasAnyCallArrived: world.callsEverArrived } }),
     MatchedCalls: () => ({ calls: list(world.calls.map(link => ({ ...link.call, preview: link.call.summary, links: list([{ candidate: { id: "c_3", name: "Alexandra Whitfield-Montgomery" } }]) }))) }),
@@ -311,6 +331,13 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     LinkCall: () => ({ linkCallToCandidate: { callLink: { id: "cl_9" } } }),
     DismissCallSuggestion: input => ({ dismissJobCallSuggestion: { suggestion: Object.assign(world.callSuggestions.find(s => s.candidate.id === input.candidateId), { status: "DISMISSED", dismissedAt: ago(0) }) } }),
     ReopenCallSuggestion: input => ({ reopenJobCallSuggestion: { suggestion: Object.assign(world.callSuggestions.find(s => s.candidate.id === input.candidateId), { status: "OPEN", dismissedAt: null }) } }),
+    ConfigurePortal: ({ jobId, expectedVersion, ...changes }) => { world.portal = { id: "portal_1", url: "https://ats.example/portal/tokA", version: `v${Number(world.portal?.version.slice(1) ?? 0) + 1}`, isEnabled: true, isAnonymised: false, candidateCount: 1, ...(world.portal ?? {}), ...changes }; return { configureJobPortal: { portal: world.portal } }; },
+    ReplacePortalLink: () => { world.portal = { ...world.portal, url: "https://ats.example/portal/tokB" }; return { replaceJobPortalLink: { portal: world.portal } }; },
+    PauseShare: input => ({ pauseProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "PAUSED" }) } }),
+    ResumeShare: input => ({ resumeProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "ACTIVE" }) } }),
+    ArchiveShare: input => ({ archiveProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "ARCHIVED" }) } }),
+    ReviewDraft: input => ({ reviewOutreachDraft: { outreachDraft: Object.assign(world.drafts.find(d => d.id === input.outreachDraftId), { status: input.status }) } }),
+    ReadRoleFile: () => ({ parseBriefUpload: { brief: { ...pitchRole, title: "Head of Revenue Operations (from a file)" } } }),
     SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {
       const p = place(jobCandidateId);
       if (p.placementVersion !== expectedVersion) throw Object.assign(new Error("The placement changed."), { code: "STALE_VERSION" });

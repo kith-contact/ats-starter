@@ -332,14 +332,25 @@ export interface HistoryEntry {
   id: string; kind: "STAGE" | "NOTE" | "AGENT"; occurredAt: string;
   actor: { label: string | null; user: { id: string } | null } | null;
   job: { id: string; title: string } | null;
+  candidate: { id: string; name: string } | null;
   fromStage: Stage | null; toStage: Stage | null; decision: Decision | null; reason: string | null; noteText: string | null; agentName: string | null; agentStatus: string | null;
 }
+const ENTRY = `id kind occurredAt actor { label user { id } } job { id title } candidate { id name } fromStage toStage decision reason noteText agentName agentStatus`;
+const historyPage = (history: (Connection<HistoryEntry> & { totalCount: number }) | undefined) =>
+  ({ entries: (history?.edges ?? []).map(edge => edge.node), total: history?.totalCount ?? 0, next: history?.pageInfo.hasNextPage ? history.pageInfo.endCursor : null });
 /** What has happened to a person on every job, newest first: one page of 50, and how many there are in all. */
 export async function loadHistory(candidateId: string, category: "DECISIONS" | "NOTES" | "SYSTEM" | null, after: string | null = null) {
   const history = (await gql<{ candidate: { history: Connection<HistoryEntry> & { totalCount: number } } | null }>(
-    `query PersonHistory($id: ID!, $filter: AuditFilter, $after: String) { candidate(id: $id) { id history(filter: $filter, first: 50, after: $after) { totalCount pageInfo { hasNextPage endCursor } edges { node { id kind occurredAt actor { label user { id } } job { id title } fromStage toStage decision reason noteText agentName agentStatus } } } } }`,
+    `query PersonHistory($id: ID!, $filter: AuditFilter, $after: String) { candidate(id: $id) { id history(filter: $filter, first: 50, after: $after) { totalCount pageInfo { hasNextPage endCursor } edges { node { ${ENTRY} } } } } }`,
     { id: candidateId, filter: category ? { category } : null, after })).candidate?.history;
-  return { entries: (history?.edges ?? []).map(edge => edge.node), total: history?.totalCount ?? 0, next: history?.pageInfo.hasNextPage ? history.pageInfo.endCursor : null };
+  return historyPage(history);
+}
+/** What has happened on one job, to everyone on it, newest first. */
+export async function loadJobAudit(jobId: string, category: "DECISIONS" | "NOTES" | "SYSTEM" | null, after: string | null = null) {
+  const trail = (await gql<{ job: { auditTrail: Connection<HistoryEntry> & { totalCount: number } } | null }>(
+    `query JobAudit($id: ID!, $filter: AuditFilter, $after: String) { job(id: $id) { id auditTrail(filter: $filter, first: 50, after: $after) { totalCount pageInfo { hasNextPage endCursor } edges { node { ${ENTRY} } } } } }`,
+    { id: jobId, filter: category ? { category } : null, after })).job?.auditTrail;
+  return historyPage(trail);
 }
 
 /** A link that shows a person's profile to a client. Kith ATS serves the page at `url`. */
@@ -368,4 +379,15 @@ export async function attachDocument(candidateId: string, file: { key: string; f
 /** Asks Kith ATS to read one of a person's documents again. */
 export async function reanalyseDocument(documentId: string) {
   await gql(`mutation ReanalyseDocument($input: ReanalyseCandidateDocumentInput!) { reanalyseCandidateDocument(input: $input) { candidateDocument { id } } }`, { input: { candidateDocumentId: documentId } });
+}
+
+/** A message an outreach agent in Kith ATS wrote and kept for a person on a job, waiting to be approved, sent or set aside. */
+export interface StoredDraft { id: string; channel: "EMAIL" | "LINKEDIN" | "SMS" | "WHATSAPP"; subject: string | null; body: string; status: "DRAFT" | "APPROVED" | "SENT" | "DISMISSED" }
+export async function loadStoredDrafts(placeId: string) {
+  return (await gql<{ jobCandidate: { outreachDrafts: { edges: { node: StoredDraft }[] } } | null }>(
+    `query StoredDrafts($id: ID!) { jobCandidate(id: $id) { id outreachDrafts(first: 20) { edges { node { id channel subject body status } } } } }`, { id: placeId })).jobCandidate?.outreachDrafts.edges.map(edge => edge.node) ?? [];
+}
+/** Marks a stored draft approved, sent or dismissed. Nothing is sent by Kith ATS. */
+export async function reviewDraft(outreachDraftId: string, status: "APPROVED" | "SENT" | "DISMISSED") {
+  await gql(`mutation ReviewDraft($input: ReviewOutreachDraftInput!) { reviewOutreachDraft(input: $input) { outreachDraft { id status } } }`, { input: { outreachDraftId, status } });
 }

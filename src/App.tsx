@@ -11,7 +11,7 @@ import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
   Sidebar, SidebarBrand, SidebarContent, SidebarFooter, SidebarFooterActions, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar,
 } from "@epicbagel/saas-kit/primitives/app-sidebar";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
@@ -44,7 +44,7 @@ import { SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
  */
 const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean; /** "tools" puts it in the menu's second group. */ group?: "tools" }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
-  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), calls, screen, placements, board or docs
+  { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), calls, screen, present, placements, board, docs or audit
   { path: "/placements", page: PlacementsPage, label: "Placements", icon: Handshake },
   { path: "/candidates", page: RolodexPage, label: "Rolodex", icon: ContactRound },
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
@@ -202,21 +202,22 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   );
 }
 
-const WORKSPACE = `query Workspace { viewer { workspace { name } } }`;
+const WORKSPACE = `query Workspace { viewer { workspace { name } alertCounts { unmatchedCalls } } }`;
 
 /** `person` is who signed in with Kith. With a password there is nobody to name, and Sign out is in the menu. */
 function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
-  const workspace = useLoad(() => gql<{ viewer: { workspace: { name: string } | null } }>(WORKSPACE), []);
+  const workspace = useLoad(() => gql<{ viewer: { workspace: { name: string } | null; alertCounts: { unmatchedCalls: number } | null } }>(WORKSPACE), []);
   const name = workspace.data?.viewer.workspace?.name ?? config.brand.name;
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  // On each move to another screen: back to the top, and the menu's count of calls waiting to be matched read again.
+  useEffect(() => { window.scrollTo(0, 0); void workspace.reload(); }, [pathname]);
 
   return (
     <TooltipProvider>
       {/* The "Vanilla" tag, the menu's "Build with Claude Code" and this provider belong to src/StartInClaude.tsx. */}
       <SignsInWithKith.Provider value={!!person}>
       <AppLayout
-        sidebar={<Menu name={name} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
+        sidebar={<Menu name={name} callsWaiting={workspace.data?.viewer.alertCounts?.unmatchedCalls ?? 0} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
         sidebarStorageKey="ats-sidebar"
         mobileBrand={<Stack direction="horizontal" gap="sm" align="center" minWidth="zero"><Text weight="semibold" truncate>{name}</Text><VanillaTag /></Stack>}
         breadcrumbs={<VanillaTag />}
@@ -239,7 +240,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 }
 
 /** The menu: a column at the side on a desktop, which folds down to its icons, and a sheet behind the top-left button on a phone. */
-function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
+function Menu({ name, callsWaiting, person, canSignOut, onSignedOut }: { name: string; /** Calls waiting to be matched to someone: the number beside "Calls". */ callsWaiting: number; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const startInClaude = useStartInClaude(); // null once kith.config.json says the app is no longer vanilla
@@ -287,6 +288,7 @@ function Menu({ name, person, canSignOut, onSignedOut }: { name: string; person?
                       <span>{screen.label}</span>
                     </NavLink>
                   </SidebarMenuButton>
+                  {screen.path === "/calls" && callsWaiting ? <SidebarMenuBadge>{callsWaiting}</SidebarMenuBadge> : null}
                 </SidebarMenuItem>
               ))}
               {startInClaude ? (

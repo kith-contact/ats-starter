@@ -64,11 +64,29 @@ to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
 
 ## Connect Kith Sourcing
 
-Kith Sourcing reads a job's brief, finds people and delivers them to the job
-in shortlists. A workspace connects it once. Until then the app shows a
-prompt, "Your jobs are here. Kith Sourcing finds the people.", and after that
-a job offers "Start a search". All of it is `src/KithSourcing.tsx`, built
-from the kit's `ConnectPrompt`.
+Kith Sourcing finds the people. **A search starts in Kith, not here.** The
+recruiter tells Kith who they need (a brief, written in a conversation in
+Kith's own app); Kith creates the job in Kith ATS by itself, and each
+shortlist lands on that job. So once a workspace has connected Kith Sourcing,
+the jobs screen leads with "Start a search with Kith Sourcing": a button
+beside "New job" and a prompt above the list (large while there are no jobs),
+both a link that opens Kith in a new tab. The jobs are read again when the
+person comes back to the tab. All of it is `src/KithSourcing.tsx`, built from
+the kit's `ConnectPrompt`. Do not turn it round (job first, then source): a
+job made here by hand can still be sent to Kith from the job ("Already have
+this job? Send it to Kith Sourcing."), but that is the second route.
+
+- **Where Kith is.** `GET /api/session` tells a signed-in page
+  `kithSourcing`: the `KITH_SOURCING_URL` setting, or Kith's own app
+  (`https://www.kith.contact/app`) when it is not set. Never write that
+  address into a component, and never add a return address, a token or a
+  job's details to the link: it opens Kith and nothing more. A job that has a
+  search carries Kith's own address for it (`kithSearch.searchUrl`), which is
+  what "View in Kith Sourcing" opens.
+- **Once connected, it cannot be hidden.** "Not now" hides the connect prompt
+  only. Sourcing is the point of the screen.
+
+Until it is connected, the same places show a prompt to connect it.
 
 - **Where it shows.** On the two blank slates, for everyone: the jobs screen
   with no jobs, and a job with nobody on it. When `modules` in
@@ -91,7 +109,7 @@ from the kit's `ConnectPrompt`.
   could point a workspace at someone else's Kith account. Do not call them,
   do not proxy them through `server.mjs` with a key, and do not add a return
   address, a token or anything else to the link.
-- **What it may do.** Read `kithIntegration { status isConfigured
+- **What it may do.** Open Kith for a new search (a plain link). Read `kithIntegration { status isConfigured
   viewerCanManage error workspaceName }` (read again whenever the person
   comes back to the page), call `startKithSearch(input: { jobId })` for a
   job, and read `job { kithSearch { status searchUrl replyUrl question {
@@ -140,9 +158,9 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/StartInClaude.tsx` | The first screen's call-out for a new app ("make it yours in Claude Code"), its "Vanilla" tag and the prompt it copies. Gone once `vanilla` is `false`. The recruiter's to delete. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
-| `src/pages/Jobs.tsx` | Open jobs, searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
-| `src/pages/Job.tsx` | One job: its header, its tabs (Review, From calls, Screen, Placements, Board, Documents, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
-| `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `FromCallsTab.tsx` (people a call suggests), `DocumentsTab.tsx` (the brief's files: drop, download, delete), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
+| `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job". The pattern for a list screen and for a form. |
+| `src/pages/Job.tsx` | One job: its header, its tabs (Review, From calls, Screen, Present, Placements, Board, Documents, Audit, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
+| `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `FromCallsTab.tsx` (people a call suggests), `PresentTab.tsx` (profiles shared with the client and the live shortlist), `BriefVersions.tsx` (the brief's earlier versions), `DocumentsTab.tsx` (the brief's files: drop, download, delete), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
 | `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
 | `src/pages/clients/` | Clients (`/clients`), for an agency with the `clients` module. `Clients.tsx` is the list and "Add company"; `Client.tsx` one company, with a file for each tab (`OverviewTab.tsx`, `ContactsTab.tsx`, `JobsTab.tsx`, `PitchesTab.tsx`); `CompanyForm.tsx` the company's fields; `PitchEdit.tsx` a pitch page's editor; `data.ts` every read and change. Pitch pages show only with the `gtm` module as well, in a workspace Kith ATS has business development on for. A NEW pitch page is made in Kith ATS, which finds its candidates: this app is refused that, so do not build it. |
 | `src/pages/placements/` | Placements (`/placements`): everyone at the last stage of a job, with the terms of the hire. `PlacementsList.tsx` is the list (the screen, and a job's Placements tab with `jobId`), `PlacementDialog.tsx` the terms, `data.ts` the read and the save. The pattern for a save that sends a version (`STALE_VERSION`). |

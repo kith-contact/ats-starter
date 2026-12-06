@@ -174,6 +174,11 @@ export async function readRoleFromLink(url: string) {
   return roleOf((await gql<{ parseBriefUrl: { brief: ReadRole } }>(`mutation ReadRoleLink($input: ParseBriefUrlInput!) { parseBriefUrl(input: $input) { ${BRIEF} } }`, { input: { url } })).parseBriefUrl.brief);
 }
 
+/** Reads an uploaded job description (src/upload.ts gives its key) into the role's fields. */
+export async function readRoleFromFile(file: { key: string; filename: string; mimeType: string }) {
+  return roleOf((await gql<{ parseBriefUpload: { brief: ReadRole } }>(`mutation ReadRoleFile($input: ParseBriefUploadInput!) { parseBriefUpload(input: $input) { ${BRIEF} } }`, { input: { uploadKey: file.key, filename: file.filename, mimeType: file.mimeType } })).parseBriefUpload.brief);
+}
+
 /** Asks Kith ATS to draft the note that sits above the shortlist. */
 export async function draftPitchMessage(role: Role, candidateCount: number, isAnonymised: boolean) {
   const input = { title: role.title.trim(), location: orNull(role.location), mustHaves: role.mustHaves, candidateCount, isAnonymised };

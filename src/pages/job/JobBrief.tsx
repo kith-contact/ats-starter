@@ -5,6 +5,7 @@
 import { JobBriefCard } from "@recruiteros/recruit-ui/recruit/job-brief-card";
 import { jobBriefView, type JobBriefRuleKind } from "@recruiteros/recruit-ui/recruit/job-brief-view";
 import { ApiError, gql } from "../../api";
+import { BriefVersions } from "./BriefVersions";
 
 export interface Brief {
   id: string; title: string; briefRevision: number; companyName: string | null; description: string | null; location: string | null;
@@ -31,6 +32,7 @@ export function JobBrief({ job, onChanged, say }: { job: Brief; onChanged: () =>
       presentation="preview"
       version={{ number: job.briefRevision, current: true }}
       onRulesChange={saveList}
+      footer={<BriefVersions jobId={job.id} revision={job.briefRevision} />}
     />
   );
 }

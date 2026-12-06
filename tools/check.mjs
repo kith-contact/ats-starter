@@ -48,12 +48,14 @@ const PITCHES = MODULES.includes("gtm");
 const PLACEMENT_LIST = "[aria-label$=placement], [data-slot=empty-state]"; // the placements, read
 const PEOPLE_LIST = "[data-slot=candidate-card-list] [data-slot=candidate-review-card], [data-slot=candidate-card-list] [data-slot=empty-state]"; // a list of people, read
 const SCREENS = [
-  { name: "jobs", path: "/jobs", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: async look => { await startInClaude(look); await newJobForm(look); } },
+  { name: "jobs", path: "/jobs", ready: "[data-slot=job-summary-card], [data-slot=empty-state]", also: async look => { await jobChips(look); await startInClaude(look); await newJobForm(look); } },
   { name: "job-review", path: ({ job }) => `/jobs/${job.id}`, ready: PEOPLE_LIST },
   { name: "job-screen", path: ({ job }) => `/jobs/${job.id}/screen`, ready: PEOPLE_LIST },
   { name: "job-board", path: ({ job }) => `/jobs/${job.id}/board`, ready: "[data-slot=candidate-pipeline-board]", also: boardAndPerson },
   { name: "placements", path: "/placements", ready: PLACEMENT_LIST, also: placements },
   { name: "job-placements", path: ({ job }) => `/jobs/${job.id}/placements`, ready: PLACEMENT_LIST },
+  ...(CLIENTS ? [{ name: "job-present", path: ({ job }) => `/jobs/${job.id}/present`, ready: "[data-slot=empty-state], [aria-label='Choose a candidate']", also: present }] : []),
+  { name: "job-audit", path: ({ job }) => `/jobs/${job.id}/audit`, ready: "[data-slot=candidate-filter-chips]" },
   { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
   { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
   { name: "rules", path: "/rules", ready: "[data-slot=empty-state], [role=tablist]", also: rules },
@@ -234,6 +236,38 @@ async function rolodex({ page, shot, phone, world }) {
   console.log("narrowed the Rolodex to people with signals, snoozed one, added a contact and opened them, and the pretend Kith ATS agrees");
 }
 
+// `--people` only: the jobs screen opens on the open jobs, its chips show the closed and the archived one, and the menu counts the calls waiting.
+async function jobChips({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  const cards = () => page.evaluate(`document.querySelectorAll("[data-slot=job-summary-card]").length`);
+  if ((await cards()) !== 1) throw new Error(`The jobs screen should open on the one open job, not ${await cards()} jobs.`);
+  const waiting = await page.evaluate(`[...document.querySelectorAll("a[href='/calls']")].map(a => a.closest("li")?.innerText.replace(/\\s+/g, " ").trim()).join("|")`);
+  if (!waiting.includes(String(world.unmatchedCalls.length))) throw new Error(`The menu should count the ${world.unmatchedCalls.length} calls waiting to be matched: it says "${waiting}".`);
+  for (const [chip, count] of [["Archived", 1], ["Closed", 1], ["All", 2], ["Open", 1]]) {
+    await page.click(chip, "button");
+    await page.waitFor(`document.querySelectorAll("[data-slot=job-summary-card]").length === ${count}`);
+    if (chip === "All") await shot("jobs-all", { full: false });
+  }
+}
+
+// `--people` only: the live shortlist is made, set blind and paused; a shared profile is paused; the brief's earlier versions open.
+async function present({ page, shot, phone, world }) {
+  if (!world || phone) return;
+  await page.click("Share shortlist", "button");
+  await sentBy(page, world, "ConfigurePortal");
+  await page.waitFor(`document.querySelector("[aria-label='Live shortlist link']")?.value.includes("/portal/")`);
+  await page.click("Pause", "button");
+  const paused = world.sent.filter(sent => sent.name === "ConfigurePortal" || sent.name === "PauseShare").at(-1);
+  await page.sleep(600);
+  await shot("job-present-shortlist", { full: false });
+  if (!world.sent.some(sent => sent.name === "ConfigurePortal" && sent.input.isEnabled === false && sent.input.expectedVersion === "v1")) throw new Error(`Pausing the live shortlist did not reach Kith ATS with its version: ${JSON.stringify(paused)}.`);
+  await page.click("earlier version", "button");
+  await page.waitForText("Earlier versions of the brief");
+  await page.sleep(500);
+  await shot("job-brief-versions", { full: false });
+  console.log("made the live shortlist and paused it, and opened the brief's earlier versions, and the pretend Kith ATS agrees");
+}
+
 // The "make it yours in Claude Code" call-out on the first screen (src/StartInClaude.tsx): it copies a
 // prompt with nothing secret in it, hides, stays hidden after a reload, and comes back from the menu.
 // It is gone once kith.config.json says "vanilla": false. If you delete the call-out, delete this too.
@@ -323,7 +357,7 @@ async function jobLeftovers({ page, shot, job }, world) {
   await page.type("#rename-job", " (London)");
   await page.click("Save", "button[type=submit]");
   const renamed = await sentBy(page, world, "RenameJob");
-  if (!renamed.title.endsWith("(London)") || renamed.baseRevision !== 1) throw new Error(`The job was not renamed as typed: ${JSON.stringify(renamed)}.`);
+  if (!renamed.title.endsWith("(London)") || renamed.baseRevision !== 3) throw new Error(`The job was not renamed as typed: ${JSON.stringify(renamed)}.`);
   await page.click("Actions", "button");
   await page.click("Change client", "[role=menuitem]");
   await page.waitFor(`document.querySelector("#job-client-pick") && document.querySelector("#job-client-pick").options.length > 1`);
@@ -469,7 +503,8 @@ async function kithSourcing() {
       // ── Not connected, no jobs ──
       await open("/jobs");
       let seen = await prompt();
-      must(seen?.text.includes("Kith Sourcing finds the people"), "With no jobs and no connection, the prompt did not show.");
+      must(seen?.text.includes("then start your searches in Kith"), "With no jobs and no connection, the prompt did not show.");
+      must(!(await page.evaluate(`Boolean(document.querySelector("[data-start-search]"))`)), "Before Kith Sourcing is connected, the jobs screen offered to start a search.");
       const connect = seen.links.find(a => a.text === "Connect Kith Sourcing");
       must(connect?.href === link, `"Connect Kith Sourcing" opens ${connect?.href}, not ${link}.`);
       must(!connect.href.includes(new URL(app.url).host) && !/return|redirect|back=|pretend_key|token|oak_|rbk_/i.test(connect.href), "The link carries a return address or something secret.");
@@ -530,7 +565,7 @@ async function kithSourcing() {
       // ── Coming back from Kith ATS connected: the page reads again by itself ──
       world.connection = { ...admin, status: "CONNECTED", workspaceName: "Acme Talent" };
       await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
-      await page.waitForText("Source this job with Kith Sourcing");
+      await page.waitForText("Already have this job? Send it to Kith Sourcing.");
       must(!(await prompt()).links.length, "Once connected, the job still offered Connect.");
       await shot("job-connected");
 
@@ -548,9 +583,28 @@ async function kithSourcing() {
       must(view === world.search.searchUrl, `"View in Kith Sourcing" opens ${view}, not the search's own address.`);
       await shot("job-search");
 
-      // ── Connected, the jobs screen says nothing ──
+      // ── Connected: the jobs screen leads with starting a search in Kith, and it cannot be hidden ──
+      const start = "https://www.kith.contact/app"; // KITH_SOURCING_URL's default: Kith's own app, with nothing added
+      const header = () => page.evaluate(`(() => { const a = document.querySelector("[data-start-search]"); return a ? { href: a.getAttribute("href"), target: a.target, text: a.innerText.trim() } : null; })()`);
+      await page.evaluate(`localStorage.setItem("ats-kith-sourcing", "true"); localStorage.setItem("ats-start-in-claude", "hidden")`); // "Not now", pressed before connecting, and the call-out hidden
       await open("/jobs", { connection: world.connection });
-      must(!(await prompt()), "Once connected, the jobs screen still showed the prompt.");
+      seen = await prompt();
+      must(seen?.size === "feature" && seen.text.includes("Start a search with Kith Sourcing") && seen.text.includes("The job appears here and each shortlist lands on it."), "Connected with no jobs, the blank slate did not lead with starting a search in Kith.");
+      must(seen.links.some(a => a.href === start) && !seen.buttons.includes("Not now"), `The blank slate's button should open ${start} and have no "Not now": ${JSON.stringify(seen)}.`);
+      let button = await header();
+      must(button?.href === start && button.target === "_blank" && button.text === "Start a search with Kith Sourcing", `The header's button is ${JSON.stringify(button)}.`);
+      must(!/return|redirect|back=|pretend_key|token|oak_|rbk_|127\.0\.0\.1/i.test(button.href), "The link to Kith carries a return address or something secret.");
+      await shot("start-blank");
+      await open("/jobs", { hasJob: true, connection: world.connection });
+      seen = await prompt();
+      button = await header();
+      must(button?.href === start && seen?.size === "inline" && seen.links.some(a => a.href === start), "Connected with jobs, the jobs screen did not offer to start a search in Kith.");
+      await shot("start-with-jobs");
+      // Coming back from Kith: the jobs are read again by themselves.
+      const reads = ats.calls.filter(call => call.query.includes("OpenJobs")).length;
+      await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
+      for (let i = 0; i < 30 && ats.calls.filter(call => call.query.includes("OpenJobs")).length === reads; i++) await page.sleep(100);
+      must(ats.calls.filter(call => call.query.includes("OpenJobs")).length > reads, "Coming back to the tab did not read the jobs again.");
       await forget();
     } catch (error) {
       failures.push(`${size.name}: ${error.message}`);
