@@ -38,8 +38,8 @@ screening rules and outreach tone, which are set in Kith ATS.
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.
 
-The first thing you see after signing in is a call-out headed "This is your
-first draft. Make it yours in Claude Code." It is the answer to "what do I do
+The first thing you see after signing in is a call-out headed "Don't request
+it. Build it." It is the answer to "what do I do
 now?": see "Your first change" below.
 
 Above your jobs is Kith Sourcing ("Need people for a role?" until it is
@@ -120,26 +120,29 @@ put a key or a password in it.
 A new app opens with a call-out at the top of the first screen, and a small
 "Vanilla" tag beside the app's name on every screen. Together they say: this
 is the vanilla version, it works, and the next move is to make it yours in
-Claude Code. The call-out gives the three steps and one button:
+Claude Code. The call-out gives two steps and one button:
 
 1. **Open Claude Code**, Anthropic's coding assistant: you say what you want
    and it writes the code. It runs in a browser at https://claude.ai/code, and
    https://claude.com/product/claude-code has the app.
-2. **Pick this repo**: the GitHub repository your app's code lives in.
-3. **Paste the prompt.** "Copy prompt" copies it. It names the repository when
+2. **Paste the prompt.** "Copy prompt" copies it. It names the repository when
    `kith.config.json` has `repo`, gives the app's own address, and tells
    Claude to read `CLAUDE.md` and `BRIEF.md` first. It never holds a key, a
    password or anything else secret. Then say what you want. On an app Kith
    hosts, every push to main is the deploy: refresh the page to see the change.
 
-"Got it, hide this" puts the call-out away in that browser. The "Vanilla" tag
+Under the steps, "Steal one." offers six first changes (your own stage names,
+clients first, who's gone quiet, fees this quarter, a Monday screen, your
+brand), each with its own "Copy prompt" that has the change already in it.
+
+"Hide this" puts the call-out away in that browser. The "Vanilla" tag
 and "Build with Claude Code" in the menu bring it back.
 
 It is never one prompt and done: every change is one more prompt. Once the
 app has had its first real change, `"vanilla": false` in `kith.config.json`
 retires the call-out and the tag (your assistant is told to set it), and
 "Build with Claude Code" stays in the menu. It then opens "Keep building in
-Claude Code": the same three steps, and a prompt for the next change that has
+Claude Code": the same two steps, and a prompt for the next change that has
 Claude read `CLAUDE.md`, `BRIEF.md` and the recent git log, ask what you want
 to change next, and build it. It is one file,
 `src/StartInClaude.tsx`, and it is yours to restyle or delete.

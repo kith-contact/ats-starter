@@ -43,14 +43,22 @@ secret in it: it is committed. After changing it, stop and start `pnpm start`
 
 ## The first screen's call-out
 
-A new app opens with "This is your first draft. Make it yours in Claude Code."
-at the top of the first screen, a "Vanilla" tag beside the app's name, and
-"Build with Claude Code" in the menu. They tell the recruiter how
-to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
-`src/StartInClaude.tsx`. Building the app is never one prompt and done, so
-the menu entry is there for good: once the app has changed, it opens "Keep
-building in Claude Code", with a prompt for the next change (read CLAUDE.md,
-BRIEF.md and the recent git log, ask what to change next, build it).
+A new app opens with a "Day one" call-out at the top of the first screen
+("Don't request it. Build it."), a "Vanilla" tag beside the app's name, and
+"Build with Claude Code" in the menu. The call-out is built from the kit's
+Poster family (`PosterShell`, two `PosterBand`s), scaled down to the app's
+frame by an inset style that stands in until the kit has an inset
+`PosterShell`. Its ink band gives two steps (open Claude Code, paste the
+prompt; the prompt names the repo) and "Copy prompt". Its second band, "Steal
+one.", offers six ideas for a first change, one at a time in a row that
+scrolls sideways under the kit's `Pager`; each idea's "Copy prompt" copies
+the same prompt with "My first change: ..." in it, and asks Claude to say if
+Kith ATS can't do part of it. All of it is `src/StartInClaude.tsx`
+(`startPrompt(facts, next, ask)`). Building the app is never one prompt and
+done, so the menu entry is there for good: once the app has changed, it opens
+"Keep building in Claude Code", with a prompt for the next change (read
+CLAUDE.md, BRIEF.md and the recent git log, ask what to change next, build
+it).
 
 - **When you ship your first real change to the app, set `"vanilla": false`
   in `kith.config.json` in the same commit.** The app is then no longer
@@ -65,8 +73,8 @@ BRIEF.md and the recent git log, ask what to change next, build it).
 - It is theirs to restyle or remove. To remove it for good, delete the file
   and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`,
   and `startInClaude` in `tools/check.mjs`.
-- The prompt it copies holds the repository's name and the page's own address
-  and nothing else. Never add a key, a token or a password to it.
+- The prompts it copies hold the repository's name, the page's own address
+  and, for an idea, the change asked for, and nothing else. Never add a key, a token or a password to it.
 
 ## Connect Kith Sourcing
 
@@ -174,7 +182,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/CompanyLogo.tsx` | Recruit UI’s company logo for clients and jobs. Domain lookups use the `companyLogoLookup` setting. The menu renders the app’s stored brand in colour. |
-| `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's call-out ("make it yours in Claude Code") and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
+| `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's "Day one" call-out and its ideas for a first change and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job" (on the list's search row, and in the empty state). The pattern for a list screen and for a form. |
