@@ -274,7 +274,7 @@ async function present({ page, shot, phone, world }) {
 // the menu. Once "vanilla" is false there is no call-out, and the menu opens "Keep building in Claude Code" with
 // the prompt for the next change. If you delete the file, delete this too.
 async function startInClaude({ page, shot, phone }) {
-  const CALL_OUT = "[data-slot=feature-empty-state]:not(.kith-sourcing)"; // the sourcing prompt can be one too
+  const CALL_OUT = "[data-start-in-claude]";
   const shown = () => page.evaluate(`Boolean(document.querySelector("${CALL_OUT}"))`);
   // Headless Chromium will not copy without being asked twice, so the check stands in for the clipboard and reads what it was given.
   const stubClipboard = () => page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedPrompt = text; return Promise.resolve(); } } })`);
@@ -307,9 +307,16 @@ async function startInClaude({ page, shot, phone }) {
   await stubClipboard();
   await page.click("Copy prompt", `${CALL_OUT} button`);
   await copied("The call-out's", "CLAUDE.md");
-  if (!(await page.evaluate(`document.querySelector("${CALL_OUT}").innerText.includes("the menu has this prompt")`))) throw new Error("The call-out does not say the menu keeps the prompt.");
-  await page.click("Got it, hide this", `${CALL_OUT} button`);
-  if (await shown()) throw new Error(`"Got it, hide this" left the call-out on screen.`);
+  await page.evaluate(`window.copiedPrompt = ""`);
+  await page.click("Copy prompt", `${CALL_OUT} [role=group] button`); // the first idea's
+  await copied("The first idea's", "CLAUDE.md", "My first change:");
+  const ROW = `${CALL_OUT} [aria-roledescription=carousel]`;
+  await page.evaluate(`document.querySelector("${ROW}").scrollLeft = 0`);
+  await page.click("Next", `${CALL_OUT} button`); // the Pager's
+  await page.waitFor(`document.querySelector("${ROW}").scrollLeft > 0`);
+  if (!(await page.evaluate(`document.querySelector("${CALL_OUT}").innerText.includes("always in the menu")`))) throw new Error("The call-out does not say Build with Claude Code is always in the menu.");
+  await page.click("Hide this", `${CALL_OUT} button`);
+  if (await shown()) throw new Error(`"Hide this" left the call-out on screen.`);
   await page.goto(base + "/jobs");
   await page.waitFor(`document.querySelector("[data-slot=job-summary-card], [data-slot=empty-state]")`);
   if (await shown()) throw new Error("The call-out came back after a reload: hiding it was not remembered.");
@@ -541,7 +548,7 @@ async function kithSourcing() {
         // Hidden the way this app hid it before it used the kit's hook: it must still read as hidden.
         await page.evaluate(`localStorage.setItem("ats-start-in-claude", "hidden")`);
         await open("/jobs");
-        must(!(await page.evaluate(`Boolean(document.querySelector("[data-slot=feature-empty-state]:not(.kith-sourcing)"))`)), `A call-out hidden before this version ("hidden" in localStorage) came back.`);
+        must(!(await page.evaluate(`Boolean(document.querySelector("[data-start-in-claude]"))`)), `A call-out hidden before this version ("hidden" in localStorage) came back.`);
         seen = await prompt();
       }
       must(await page.evaluate(`document.body.innerText.includes("No jobs yet.")`), `With no jobs the list does not say "No jobs yet."`);
