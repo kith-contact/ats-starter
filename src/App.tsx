@@ -24,7 +24,7 @@ import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { TooltipProvider } from "@epicbagel/saas-kit/primitives/tooltip";
 import { gql, post, useLoad } from "./api";
-import { CompanyLogo } from "./CompanyLogo";
+import { CompanyLogo } from "@recruiteros/recruit-ui/recruit/company-logo";
 import { config } from "./config";
 import { CallsPage } from "./pages/calls/Calls";
 import { ClientPage } from "./pages/clients/Client";
@@ -251,11 +251,11 @@ function Menu({ name, callsWaiting, person, canSignOut, onSignedOut }: { name: s
         <SidebarBrand
           expanded={
             <Stack direction="horizontal" gap="sm" align="center" minWidth="zero">
-              <CompanyLogo company={{ name, logoUrl: config.brand.logoUrl }} size="xs" />
+              <CompanyLogo name={name} logoUrl={config.brand.logoUrl} size="xs" monochrome={false} alt="" />
               <Text weight="semibold" truncate>{name}</Text>
             </Stack>
           }
-          collapsed={<CompanyLogo company={{ name, logoUrl: config.brand.logoUrl }} size="xs" />}
+          collapsed={<CompanyLogo name={name} logoUrl={config.brand.logoUrl} size="xs" monochrome={false} alt="" />}
         />
       </SidebarHeader>
       <SidebarContent>

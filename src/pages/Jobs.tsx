@@ -42,7 +42,7 @@ export interface Job {
 
 const OPEN_JOBS = `query OpenJobs($after: String) {
   jobs(first: 100, after: $after, filter: { statuses: [OPEN, CLOSED, ARCHIVED] }) {
-    edges { node { id title location status createdAt updatedAt client { name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
+    edges { node { id title location status createdAt updatedAt client { name website logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;

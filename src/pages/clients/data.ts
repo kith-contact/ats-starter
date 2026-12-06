@@ -15,7 +15,7 @@ export type PursuitDecision = "RECOMMENDED" | "PURSUE" | "LATER" | "DISMISSED" |
 export type PitchStatus = "BUILDING" | "READY" | "SENT" | "VIEWED" | "WON" | "REVOKED" | "EXPIRED";
 
 export interface Contact { id: string; company: { id: string }; name: string; role: string | null; email: string | null; phone: string | null; linkedinUrl: string | null; updatedAt: string }
-export interface ClientJob extends Job { client: { id: string; name: string; logoUrl: string | null } | null }
+export interface ClientJob extends Job { client: { id: string; name: string; website: string | null; logoUrl: string | null } | null }
 /** A pitch page: a role a prospective client is hiring for and a shortlist for it, behind a link Kith ATS serves. */
 export interface Pitch {
   id: string; company: { id: string } | null; role: { title: string | null } | null;
@@ -50,7 +50,7 @@ const CONTACTS = `query ClientContacts($after: String) {
 }`;
 const JOBS = `query ClientJobs($after: String) {
   jobs(filter: { hasClient: true, statuses: [OPEN, CLOSED, ARCHIVED] }, first: 100, after: $after) {
-    edges { node { id title location status createdAt updatedAt client { id name logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
+    edges { node { id title location status createdAt updatedAt client { id name website logoUrl } pipelineSummary { total lastChangedAt stages { stage count } } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;
