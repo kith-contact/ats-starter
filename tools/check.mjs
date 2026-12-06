@@ -477,6 +477,7 @@ async function kithSourcing() {
   const world = pretendWorkspace();
   const ats = await fakeAts({ apiKey: "pretend_key" });
   ats.answer = world.answer;
+  world.storage = `${new URL(ats.endpoint).origin}/storage`; // a dropped brief's bytes go to the pretend Kith ATS, which keeps them in `stored`
   // Key mode with no password: the app answers this computer alone, and opens straight on its first screen.
   const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1" });
   const link = `${new URL(ats.endpoint).origin}/integrations?connect=kith&from=app`; // what "Connect" must open, and nothing more
@@ -490,7 +491,7 @@ async function kithSourcing() {
     const must = (passed, what) => { if (!passed) throw new Error(what); };
     /** Opens `path` afresh with the pretend workspace as `changes` leaves it, and waits for the screen and the prompt's own read. */
     const open = async (path, changes = {}) => {
-      Object.assign(world, { hasJob: false, people: [], search: null, shortlists: [], startFails: false, connection: admin }, changes);
+      Object.assign(world, { hasJob: false, people: [], search: null, shortlists: [], startFails: false, kithDraft: false, brief: "works", connection: admin }, changes);
       const reads = ats.calls.length;
       await page.goto(app.url + path);
       await page.waitFor(`document.querySelector("[data-slot=empty-state], [data-slot=job-summary-card], [data-slot=candidate-pipeline-board]")`);
@@ -503,14 +504,14 @@ async function kithSourcing() {
       // ── Not connected, no jobs ──
       await open("/jobs");
       let seen = await prompt();
-      must(seen?.text.includes("then start your searches in Kith"), "With no jobs and no connection, the prompt did not show.");
-      must(!(await page.evaluate(`Boolean(document.querySelector("[data-start-search]"))`)), "Before Kith Sourcing is connected, the jobs screen offered to start a search.");
-      const connect = seen.links.find(a => a.text === "Connect Kith Sourcing");
-      must(connect?.href === link, `"Connect Kith Sourcing" opens ${connect?.href}, not ${link}.`);
+      must(seen?.text.includes("Need people for a role?") && seen.tone === undefined, "With no jobs and no connection, the prompt did not show.");
+      must(!(await page.evaluate(`Boolean(document.querySelector("[data-brief-drop], [data-start-search]"))`)), "Before Kith Sourcing is connected, the jobs screen offered to start a search.");
+      const connect = seen.links.find(a => a.text === "Connect Kith and start searching");
+      must(connect?.href === link, `"Connect Kith and start searching" opens ${connect?.href}, not ${link}.`);
       must(!connect.href.includes(new URL(app.url).host) && !/return|redirect|back=|pretend_key|token|oak_|rbk_/i.test(connect.href), "The link carries a return address or something secret.");
-      must(seen.buttons.includes("Not now"), `An admin's prompt has no "Not now".`);
+      must(seen.buttons.some(text => text.includes("Not now")), `An admin's prompt has no "Not now".`);
+      must(seen.links.some(a => a.text === "How it works") && seen.links.some(a => a.text === "Use another sourcing partner"), "The prompt has no links to how it works and to other partners.");
       if (vanilla) {
-        must(seen.size === "inline", `Beside the "still vanilla" call-out the prompt should be small, not ${seen.size}.`);
         await shot("with-call-out");
         // Hidden the way this app hid it before it used the kit's hook: it must still read as hidden.
         await page.evaluate(`localStorage.setItem("ats-start-in-claude", "hidden")`);
@@ -518,13 +519,13 @@ async function kithSourcing() {
         must(!(await page.evaluate(`Boolean(document.querySelector("[data-slot=feature-empty-state]:not(.kith-sourcing)"))`)), `A call-out hidden before this version ("hidden" in localStorage) came back.`);
         seen = await prompt();
       }
-      must(seen.size === "feature", `On a blank slate by itself the prompt should be large, not ${seen.size}.`);
+      must(await page.evaluate(`document.body.innerText.includes("No jobs yet.")`), `With no jobs the list does not say "No jobs yet."`);
       await shot("admin");
 
       // ── A member cannot connect: they get the link to pass on ──
       await open("/jobs", { connection: member });
       seen = await prompt();
-      must(seen && !seen.links.length && !seen.buttons.includes("Connect Kith Sourcing"), "A member was offered Connect.");
+      must(seen && !seen.links.some(a => a.href === link) && !seen.text.includes("Connect Kith and start searching"), "A member was offered Connect.");
       await shot("member");
       await page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedLink = text; return Promise.resolve(); } } })`);
       await page.click("Copy link for your admin", `${PROMPT} button`);
@@ -553,13 +554,13 @@ async function kithSourcing() {
       // ── With jobs, it shows only in an app made to source ("sourcing" in kith.config.json) ──
       await open("/jobs", { hasJob: true });
       seen = await prompt();
-      must(modules.includes("sourcing") ? seen?.size === "inline" : !seen, `With jobs on screen the prompt should be ${modules.includes("sourcing") ? "small" : "gone"}.`);
+      must(modules.includes("sourcing") ? !!seen : !seen, `With jobs on screen the prompt should be ${modules.includes("sourcing") ? "there" : "gone"}.`);
       await shot("with-jobs");
 
       // ── A job with nobody on it ──
       await open("/jobs/job_1", { hasJob: true });
       seen = await prompt();
-      must(seen?.size === "feature" && seen.links.some(a => a.href === link), "A job with nobody on it did not show the prompt.");
+      must(seen?.links.some(a => a.href === link), "A job with nobody on it did not show the prompt.");
       await shot("job-not-connected");
 
       // ── Coming back from Kith ATS connected: the page reads again by itself ──
@@ -583,22 +584,48 @@ async function kithSourcing() {
       must(view === world.search.searchUrl, `"View in Kith Sourcing" opens ${view}, not the search's own address.`);
       await shot("job-search");
 
-      // ── Connected: the jobs screen leads with starting a search in Kith, and it cannot be hidden ──
-      const start = "https://www.kith.contact/app"; // KITH_SOURCING_URL's default: Kith's own app, with nothing added
-      const header = () => page.evaluate(`(() => { const a = document.querySelector("[data-start-search]"); return a ? { href: a.getAttribute("href"), target: a.target, text: a.innerText.trim() } : null; })()`);
+      // ── Connected: the jobs screen leads with the drop zone, and it cannot be hidden ──
+      const start = "https://www.kith.contact/app"; // KITH_SOURCING_URL's default: Kith's own app, the fallback when a drop fails
+      const zone = () => page.evaluate(`document.querySelector("[data-brief-drop]")?.dataset.briefDrop ?? null`);
+      /** Gives the drop zone's file picker a file, as choosing one would. */
+      const choose = (name, type, words) => page.evaluate(`(() => { const input = document.querySelector("[data-brief-drop] input[type=file]"); const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(words)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} })); input.files = files.files; input.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      const fallback = () => page.evaluate(`(() => { const a = document.querySelector("[data-start-search]"); return a ? { href: a.getAttribute("href"), target: a.target } : null; })()`);
       await page.evaluate(`localStorage.setItem("ats-kith-sourcing", "true"); localStorage.setItem("ats-start-in-claude", "hidden")`); // "Not now", pressed before connecting, and the call-out hidden
       await open("/jobs", { connection: world.connection });
-      seen = await prompt();
-      must(seen?.size === "feature" && seen.text.includes("Start a search with Kith Sourcing") && seen.text.includes("The job appears here and each shortlist lands on it."), "Connected with no jobs, the blank slate did not lead with starting a search in Kith.");
-      must(seen.links.some(a => a.href === start) && !seen.buttons.includes("Not now"), `The blank slate's button should open ${start} and have no "Not now": ${JSON.stringify(seen)}.`);
-      let button = await header();
-      must(button?.href === start && button.target === "_blank" && button.text === "Start a search with Kith Sourcing", `The header's button is ${JSON.stringify(button)}.`);
-      must(!/return|redirect|back=|pretend_key|token|oak_|rbk_|127\.0\.0\.1/i.test(button.href), "The link to Kith carries a return address or something secret.");
-      await shot("start-blank");
-      await open("/jobs", { hasJob: true, connection: world.connection });
-      seen = await prompt();
-      button = await header();
-      must(button?.href === start && seen?.size === "inline" && seen.links.some(a => a.href === start), "Connected with jobs, the jobs screen did not offer to start a search in Kith.");
+      must((await zone()) === "idle" && !(await fallback()), `Connected, the jobs screen should lead with the drop zone and no link: ${await zone()}.`);
+      must(await page.evaluate(`document.body.innerText.includes("Drop a brief to start a search")`), "The drop zone does not say what to drop.");
+      await shot("drop-waiting");
+      // Kith ATS refuses this app the call (an older Kith ATS): it says so, and offers the plain link to Kith.
+      await open("/jobs", { connection: world.connection, brief: "refused" });
+      await choose("Founding GTM engineer.pdf", "application/pdf", "%PDF-1.7 brief");
+      await page.waitFor(`document.querySelector("[data-start-search]")`);
+      let offered = await fallback();
+      must(offered?.href === start && offered.target === "_blank" && (await zone()) === "idle", `A refused drop should leave the zone usable and offer ${start}: ${JSON.stringify(offered)}.`);
+      must(!/return|redirect|back=|pretend_key|token|oak_|rbk_|127\.0\.0\.1/i.test(offered.href), "The link to Kith carries a return address or something secret.");
+      await shot("drop-refused");
+      // Kith can't be reached: the same.
+      await open("/jobs", { connection: world.connection, brief: "down" });
+      await choose("Founding GTM engineer.pdf", "application/pdf", "%PDF-1.7 brief");
+      await page.waitFor(`document.querySelector("[data-start-search]")`);
+      must(await page.evaluate(`document.body.innerText.includes("Kith couldn't start the search from here.")`), "Kith being unreachable was not said.");
+      await shot("drop-kith-down");
+      // A file Kith can't read is refused before anything is sent.
+      const asked = world.briefs.length;
+      await choose("brief.zip", "application/zip", "zip");
+      await page.waitForText("Kith can't read brief.zip.");
+      must(world.briefs.length === asked, "A file Kith can't read was sent.");
+      // It works: the file goes to storage through this app's server, Kith ATS hands it to Kith, and the search opens.
+      await open("/jobs", { connection: world.connection });
+      await choose("Founding GTM engineer.pdf", "application/pdf", "%PDF-1.7 brief");
+      await page.waitFor(`document.querySelector("[data-brief-drop=done]")`);
+      await shot("drop-sent");
+      const sent = world.briefs.at(-1);
+      const stored = ats.stored.at(-1);
+      must(sent?.uploadKey === "uploads/Founding GTM engineer.pdf" && sent.mimeType === "application/pdf" && stored?.bytes.toString() === "%PDF-1.7 brief" && !stored.headers.cookie && !stored.headers["x-api-key"], `The brief did not arrive as dropped: ${JSON.stringify(sent)}.`);
+      // A Kith search's draft is on the list, tagged, while Kith reads the brief.
+      await open("/jobs", { hasJob: true, kithDraft: true, connection: world.connection });
+      must(await page.evaluate(`[...document.querySelectorAll("[data-from-kith]")].map(e => e.innerText.trim().toLowerCase()).join() === "synced from kith"`), "A draft Kith made was not listed with its tag.");
+      must(await page.evaluate(`document.body.innerText.includes("Untitled role")`), "A draft Kith made was not listed.");
       await shot("start-with-jobs");
       // Coming back from Kith: the jobs are read again by themselves.
       const reads = ats.calls.filter(call => call.query.includes("OpenJobs")).length;

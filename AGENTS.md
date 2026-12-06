@@ -24,7 +24,7 @@ who the app is for and what it does:
   `src/config.ts`): the client picker in `Jobs.tsx` is the example.
 - `brand`: the app's `name` (the browser tab, the sign-in screen, and the
   header until the workspace's own name has loaded), its accent `colour` as
-  hex, and a `logoUrl` for the menu's header.
+  hex (it replaces the Kith palette's blue; `null` keeps the blue), and a `logoUrl` for the menu's header.
 - `stages`: the recruiter's own word for a stage, by its id:
   `{ "SHORTLISTED": "Put forward" }`. It wins over the word in
   `src/stages.ts`. An id that is not one of the eleven is ignored.
@@ -56,33 +56,43 @@ to reach you: open Claude Code, pick the repo, paste a prompt. All of it is
   colour, a stage word) is not a first change: leave it `true`.
 - If the recruiter wants the call-out back, set it to `true` again.
 - It is theirs to restyle or remove. To remove it for good, delete the file
-  and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`
-  (`useCallOutShowing` there keeps the sourcing prompt small beside it: pass
-  nothing for `compact`), and `startInClaude` in `tools/check.mjs`.
+  and the lines that import from it in `src/App.tsx` and `src/pages/Jobs.tsx`,
+  and `startInClaude` in `tools/check.mjs`.
 - The prompt it copies holds the repository's name and the page's own address
   and nothing else. Never add a key, a token or a password to it.
 
 ## Connect Kith Sourcing
 
-Kith Sourcing finds the people. **A search starts in Kith, not here.** The
-recruiter tells Kith who they need (a brief, written in a conversation in
-Kith's own app); Kith creates the job in Kith ATS by itself, and each
-shortlist lands on that job. So once a workspace has connected Kith Sourcing,
-the jobs screen leads with "Start a search with Kith Sourcing": a button
-beside "New job" and a prompt above the list (large while there are no jobs),
-both a link that opens Kith in a new tab. The jobs are read again when the
-person comes back to the tab. All of it is `src/KithSourcing.tsx`, built from
-the kit's `ConnectPrompt`. Do not turn it round (job first, then source): a
-job made here by hand can still be sent to Kith from the job ("Already have
-this job? Send it to Kith Sourcing."), but that is the second route.
+Kith Sourcing finds the people. **A search starts in Kith, from a brief.**
+Once a workspace has connected Kith Sourcing, the jobs screen opens with a
+drop zone (the kit's `DropZone`): the recruiter drops a brief (a spec, call
+notes, screenshots) or taps to choose one. The app uploads it
+(`uploadFile`, `JOB_DOCUMENT`), asks Kith ATS to hand it to Kith
+(`startKithSearchFromBrief(input: { uploadKey filename mimeType })`, which
+answers `{ searchId searchUrl }` at once), says "Brief sent to Kith" and
+sends the browser to the search in Kith. Kith reads the brief and creates
+the job in Kith ATS by itself; until it has named the role the job is a
+draft, listed as open with a "Synced from Kith" tag. Each shortlist lands
+on that job. The jobs are read again when the person comes back to the tab.
+All of it is `src/KithSourcing.tsx` (`BriefDrop`). Do not turn it round
+(job first, then source): a job made here by hand can still be sent to Kith
+from the job ("Already have this job? Send it to Kith Sourcing."), but that
+is the second route.
 
+- **When the drop fails** (Kith ATS refuses it, Kith can't be reached, the
+  hour's searches are used), the zone says so, stays usable, and offers the
+  plain link to Kith ("Start a search with Kith Sourcing"), where a brief
+  can be written in a conversation instead. A file Kith can't read (not a
+  PDF, Word, text, Markdown, CSV or image file, or over 10 MB) is refused
+  before anything is sent. Kith ATS limits a person to ten searches from a
+  brief an hour and the workspace to thirty.
 - **Where Kith is.** `GET /api/session` tells a signed-in page
   `kithSourcing`: the `KITH_SOURCING_URL` setting, or Kith's own app
   (`https://www.kith.contact/app`) when it is not set. Never write that
   address into a component, and never add a return address, a token or a
-  job's details to the link: it opens Kith and nothing more. A job that has a
-  search carries Kith's own address for it (`kithSearch.searchUrl`), which is
-  what "View in Kith Sourcing" opens.
+  job's details to the link: it opens Kith and nothing more. A search's own
+  address comes from Kith ATS (`searchUrl`, `kithSearch.searchUrl`), and
+  only an https one is opened.
 - **Once connected, it cannot be hidden.** "Not now" hides the connect prompt
   only. Sourcing is the point of the screen.
 
@@ -90,11 +100,11 @@ Until it is connected, the same places show a prompt to connect it.
 
 - **Where it shows.** On the two blank slates, for everyone: the jobs screen
   with no jobs, and a job with nobody on it. When `modules` in
-  `kith.config.json` has `"sourcing"` it also shows, small, above the jobs
-  list. "Not now" hides it in that browser (`useDismissed`, from the kit).
-  On the first screen it is small while the "still vanilla" call-out is up,
-  so the screen has one large thing, and large once that is hidden or gone.
-- **Who sees what.** A workspace admin gets "Connect Kith Sourcing". A member
+  `kith.config.json` has `"sourcing"` it also shows above the jobs list. It
+  is the kit's `ConnectPrompt` in its `accent` tone ("Need people for a
+  role?"), with "Use another sourcing partner" and "How it works" under it.
+  "Not now" hides it in that browser (`useDismissed`, from the kit).
+- **Who sees what.** A workspace admin gets "Connect Kith and start searching". A member
   gets "Copy link for your admin". If the connection breaks, an admin sees
   "Kith Sourcing needs reconnecting" whatever they dismissed, and a member
   sees nothing. It shows nothing while it loads, or when Kith ATS has no Kith
@@ -109,7 +119,9 @@ Until it is connected, the same places show a prompt to connect it.
   could point a workspace at someone else's Kith account. Do not call them,
   do not proxy them through `server.mjs` with a key, and do not add a return
   address, a token or anything else to the link.
-- **What it may do.** Open Kith for a new search (a plain link). Read `kithIntegration { status isConfigured
+- **What it may do.** Hand Kith a brief it uploaded
+  (`startKithSearchFromBrief`), or open Kith for a new search (a plain
+  link). Read `kithIntegration { status isConfigured
   viewerCanManage error workspaceName }` (read again whenever the person
   comes back to the page), call `startKithSearch(input: { jobId })` for a
   job, and read `job { kithSearch { status searchUrl replyUrl question {
@@ -174,8 +186,8 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/grades.ts` | This app's letter, words and colour for each grade. |
 | `src/When.tsx` | Recruit UI’s `RelativeDate`, shared with Kith ATS. Dates on cards and profiles show the relative time and open the exact local timestamp. |
 | `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
-| `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`), and the typeface's name. The typeface itself, Space Grotesk, is loaded in `src/main.tsx` from the `@fontsource/space-grotesk` package, so it is built into the app and nothing is fetched from another site. |
-| `index.html` | The page the app loads in. `class="antialiased"` on `<html>` smooths the text, as Kith ATS's own app does: keep it. |
+| `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`). The look is the kit's Kith palette, which names its own faces; Schibsted Grotesk and JetBrains Mono are loaded in `src/main.tsx` from the `@fontsource-variable` packages, so they are built into the app and nothing is fetched from another site. |
+| `index.html` | The page the app loads in. `data-theme="kith"` on `<html>` picks the kit's Kith palette (black and white, one blue, square panels, Schibsted Grotesk); `brand.colour` replaces only its blue. `class="antialiased"` smooths the text, as Kith ATS's own app does: keep both. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
 | `tools/pretend.mjs` | The pretend Kith ATS workspace behind `--sourcing` and `--people`: one job and people shaped like a real workspace's. It answers this app's requests by name. Add yours to it. |
 | `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |

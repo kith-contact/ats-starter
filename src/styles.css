@@ -2,7 +2,5 @@
 @import "@epicbagel/saas-kit/styles/globals.css";
 @source "../node_modules/@recruiteros/recruit-ui/dist";
 
-/* The typeface: the kit sets every screen in `--font-sans`. This names Kith ATS's own face (loaded in src/main.tsx) ahead of the system's. */
-:root {
-  --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
+/* The look is the kit's Kith palette (black and white, one blue, square panels), which `data-theme="kith"` on <html> in index.html picks.
+ * It sets `--font-sans` and `--font-mono` itself; the faces are loaded in src/main.tsx. */

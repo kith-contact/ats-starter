@@ -1,12 +1,16 @@
-// Kith Sourcing: where the people come from. A search starts in Kith: you tell
-// Kith who you need (a brief, written in a conversation with it), Kith creates
-// the job in Kith ATS by itself, and each shortlist lands on that job. So the
-// jobs screen leads with "Start a search with Kith Sourcing", which opens Kith
-// in a new tab, and reads the jobs again when you come back.
+// Kith Sourcing: where the people come from. A search starts in Kith: the
+// recruiter drops a brief (a spec, call notes, screenshots) at the top of the
+// jobs screen, this app hands it to Kith through Kith ATS
+// (`startKithSearchFromBrief`), and the browser goes to the search in Kith.
+// Kith reads the brief, creates the job in Kith ATS by itself, and each
+// shortlist lands on that job. The jobs are read again when you come back.
+// If Kith ATS refuses the drop or Kith can't be reached, the zone says so and
+// offers the plain link that opens Kith, where a brief can be written instead.
 //
 // Everything about it is in this file:
 //   KithSourcing        what the jobs screen and a job show (src/pages/Jobs.tsx, src/pages/Job.tsx)
-//   StartSearchButton   the jobs screen's header button, once connected (useStartSearchLink says when)
+//   BriefDrop           the jobs screen's drop zone, once connected
+//   StartSearchButton   the plain link to Kith, the drop zone's fallback (useStartSearchLink says when)
 //   JobSearch           on a job: how its search stands; or, for a job made here by hand, "Start a search"
 //   connectLink         the address "Connect Kith Sourcing" opens
 //   useOnReturn         reads something again when the person comes back to the tab
@@ -21,9 +25,10 @@
 // from this app.
 //
 // What this app may do: read how the connection stands (`kithIntegration`),
-// send a job that already exists to Kith (`startKithSearch`) and read a job's
-// search (`Job.kithSearch`). It cannot write a brief in Kith for you: that is
-// the conversation in Kith's own app.
+// hand Kith a brief file it uploaded (`startKithSearchFromBrief`, which Kith
+// ATS limits to a few an hour for each person and for the workspace), send a
+// job that already exists to Kith (`startKithSearch`) and read a job's search
+// (`Job.kithSearch`). It never starts, changes or points the connection.
 //
 // Where Kith's app is comes from the server (GET /api/session, `kithSourcing`:
 // the KITH_SOURCING_URL setting, Kith's own address unless set). The links
@@ -36,6 +41,8 @@
 // src/pages/rolodex/Rolodex.tsx, and `kithSourcing` in tools/check.mjs.
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { DropZone, type DropZoneState } from "@epicbagel/saas-kit/primitives/drop-zone";
+import { ThinkingScreen } from "@epicbagel/saas-kit/primitives/thinking-screen";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { Badge } from "@epicbagel/saas-kit/primitives/badge";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
@@ -46,6 +53,7 @@ import { useCopyToClipboard } from "@epicbagel/saas-kit/hooks/use-copy-to-clipbo
 import { useDismissed } from "@epicbagel/saas-kit/hooks/use-dismissed";
 import { ApiError, gql, useLoad } from "./api";
 import { hasModule } from "./config";
+import { uploadFile } from "./upload";
 
 /** Where an admin connects: Kith ATS's own page, which names the workspace and offers the way back. `kithAts` is Kith ATS's address. */
 export const connectLink = (kithAts: string) => `${kithAts}/integrations?connect=kith&from=app`;
@@ -74,7 +82,7 @@ async function loadConnection() {
     fetch("/api/session").then(response => response.json() as Promise<{ kithAts?: string; kithSourcing?: string }>),
   ]);
   // `startLink` is Kith's own app, where a search is started. Anything that is not an https address is left out.
-  return { ...kithIntegration, link: session.kithAts ? connectLink(session.kithAts) : null, startLink: session.kithSourcing?.startsWith("https://") ? session.kithSourcing : null };
+  return { ...kithIntegration, link: session.kithAts ? connectLink(session.kithAts) : null, integrations: session.kithAts ? `${session.kithAts}/integrations` : undefined, startLink: session.kithSourcing?.startsWith("https://") ? session.kithSourcing : null };
 }
 
 /** Runs `read` whenever the person comes back to this tab: from Kith, where they started a search, or from Kith ATS, where they connected. */
@@ -97,8 +105,6 @@ function useConnection() {
 interface Props {
   /** True on a blank slate: no jobs yet, or nobody on this job. The prompt shows there for everyone. */
   blank: boolean;
-  /** Keeps the prompt small on a blank slate that already has a large call-out above it. */
-  compact?: boolean;
   /** On a job's screen, the job: once connected, its search is started and shown here. */
   jobId?: string;
 }
@@ -117,7 +123,7 @@ export function StartSearchButton({ link }: { link: string }) {
   return <Button asChild size="sm" title={START_LINE}><Anchor href={link} target="_blank" rel="noreferrer" data-start-search><ExternalLink />Start a search with Kith Sourcing</Anchor></Button>;
 }
 
-export function KithSourcing({ blank, compact = false, jobId }: Props) {
+export function KithSourcing({ blank, jobId }: Props) {
   const connection = useConnection();
   const [dismissed, dismiss] = useDismissed(DISMISSED);
   const { copied, copy } = useCopyToClipboard();
@@ -125,21 +131,10 @@ export function KithSourcing({ blank, compact = false, jobId }: Props) {
   if (!connection?.isConfigured) return null;
   const { status, link, viewerCanManage: admin } = connection;
 
-  // Connected. On a job: its search. On the jobs screen: the way to start one in Kith, which "Not now" does not hide.
+  // Connected. On a job: its search. On the jobs screen: the drop zone, which "Not now" does not hide.
   if (status === "CONNECTED") {
     if (jobId) return <JobSearch jobId={jobId} />;
-    if (!connection.startLink) return null;
-    return (
-      <ConnectPrompt
-        className={MARK}
-        size={blank && !compact ? "feature" : "inline"}
-        eyebrow="Sourcing"
-        title="Start a search with Kith Sourcing"
-        description={START_LINE}
-        note="It opens Kith in a new tab. Come back here when you have written the brief."
-        action={{ label: "Start a search in Kith", href: connection.startLink, target: "_blank" }}
-      />
-    );
+    return <BriefDrop startLink={connection.startLink} />;
   }
   if (!link) return null;
 
@@ -163,21 +158,114 @@ export function KithSourcing({ blank, compact = false, jobId }: Props) {
   // Not connected. On a blank slate it is for everyone; elsewhere only when the app was made to source ("sourcing" in kith.config.json).
   if (dismissed || !(blank || hasModule("sourcing"))) return null;
   return (
-    <ConnectPrompt
-      className={MARK}
-      size={blank && !compact ? "feature" : "inline"}
-      eyebrow="Sourcing"
-      title="Connect Kith Sourcing, then start your searches in Kith."
-      description={admin
-        ? "Connect once with your Kith account. Then tell Kith who you need: the job appears here and each shortlist lands on it."
-        : "Once it's connected, anyone can start a search in Kith: the job appears here and each shortlist lands on it."}
-      note={admin ? "It opens Kith ATS. Press Connect there and it brings you back." : "A workspace admin connects it once. Send them the link."}
-      action={admin ? { label: "Connect Kith Sourcing", href: link } : undefined}
-      // An admin's second button is "Not now". A member's is the link to pass on, so theirs is the close button.
-      secondaryAction={admin ? { label: "Not now", onClick: dismiss } : { label: copied ? "Link copied" : "Copy link for your admin", onClick: () => void copy(link) }}
-      onDismiss={admin ? undefined : dismiss}
-      dismissLabel="Not now"
-    />
+    <Stack gap="sm" className={MARK}>
+      <ConnectPrompt
+        size="inline"
+        tone="accent"
+        eyebrow="Sourcing · not connected"
+        title="Need people for a role?"
+        description="Connect Kith, then drop a brief here. A ranked shortlist lands on the job."
+        note={admin ? undefined : "A workspace admin connects it once. Send them the link."}
+        action={admin ? { label: "Connect Kith and start searching", href: link } : { label: copied ? "Link copied" : "Copy link for your admin", onClick: () => void copy(link) }}
+        onDismiss={dismiss}
+        dismissLabel="Not now"
+      />
+      <Stack direction="horizontal" justify="between" align="center" gap="sm">
+        <Anchor variant="muted" size="xs" underline href={connection.integrations}>Use another sourcing partner</Anchor>
+        <Anchor variant="foreground" size="xs" weight="medium" underline href={HOW_IT_WORKS} target="_blank" rel="noreferrer">How it works</Anchor>
+      </Stack>
+    </Stack>
+  );
+}
+
+/** Kith's own page on how sourcing works. */
+const HOW_IT_WORKS = "https://www.kith.contact/help";
+
+// ─── THE DROP ZONE ──────────────────────────────────────────────────────────
+// A brief goes to Kith ATS's storage through this app's server (`uploadFile`),
+// then Kith ATS hands it to Kith, which answers at once with the search. The
+// job comes later, when Kith has read the brief: the jobs list shows it then.
+
+/** The brief files Kith reads. */
+const BRIEF_TYPES = ".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp";
+const BRIEF_MAX_BYTES = 10 * 1024 * 1024;
+const START_FROM_BRIEF = `mutation StartFromBrief($input: StartKithSearchFromBriefInput!) { startKithSearchFromBrief(input: $input) { searchId searchUrl } }`;
+
+/** Why Kith can't take this file, or null when it can. */
+function refusal(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!BRIEF_TYPES.split(",").includes(`.${extension}`)) return `Kith can't read ${file.name}. Use a PDF, Word, text or image file.`;
+  if (file.size === 0) return `${file.name} is empty.`;
+  if (file.size > BRIEF_MAX_BYTES) return `${file.name} is over 10 MB. Send a smaller file.`;
+  return null;
+}
+
+/** What went wrong, in the recruiter's words. */
+function failure(caught: unknown) {
+  const code = caught instanceof ApiError ? caught.code : undefined;
+  if (code === "RATE_LIMITED") return "That's a lot of searches for one hour. Try again a little later.";
+  if (code === "KITH_NOT_CONNECTED") return "Kith isn't connected any more. Ask a workspace admin to connect it again.";
+  if (code === "INVALID_INPUT" && caught instanceof Error) return caught.message;
+  return "Kith couldn't start the search from here.";
+}
+
+export function BriefDrop({ startLink }: { startLink: string | null }) {
+  const [state, setState] = useState<DropZoneState>("idle");
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [searchUrl, setSearchUrl] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  // "Brief sent to Kith" for a moment, then a loading screen, then the search in Kith.
+  useEffect(() => {
+    if (!searchUrl) return;
+    const show = window.setTimeout(() => setOpening(true), 900);
+    const leave = window.setTimeout(() => window.location.assign(searchUrl), 1_600);
+    return () => { window.clearTimeout(show); window.clearTimeout(leave); };
+  }, [searchUrl]);
+
+  async function send(files: File[]) {
+    const file = files[0];
+    if (!file) return;
+    const refused = refusal(file);
+    setProblem(refused);
+    if (refused) return;
+    setName(file.name);
+    setState("busy");
+    try {
+      const uploaded = await uploadFile(file, "JOB_DOCUMENT", "sourcing-brief");
+      const { startKithSearchFromBrief: search } = await gql<{ startKithSearchFromBrief: { searchId: string; searchUrl: string } }>(START_FROM_BRIEF, {
+        input: { uploadKey: uploaded.key, filename: uploaded.filename, mimeType: uploaded.mimeType },
+      });
+      setState("done");
+      // Only an https address opens: Kith ATS gives Kith's own.
+      if (search.searchUrl.startsWith("https://")) setSearchUrl(search.searchUrl);
+    } catch (caught) {
+      setState("idle");
+      setProblem(`${failure(caught)}${startLink ? " You can start it in Kith instead." : ""}`);
+    }
+  }
+
+  return (
+    <Stack gap="sm" className={MARK} data-brief-drop={state}>
+      <DropZone
+        onFiles={send}
+        accept={BRIEF_TYPES}
+        state={state}
+        label="Drop a brief to start a search"
+        description="A spec, call notes or screenshots. Or tap to choose."
+        dragLabel="Let go to send it to Kith"
+        busyLabel="Kith is reading your brief"
+        busyDescription={name}
+        doneLabel="Brief sent to Kith"
+        doneDescription="Opening the search in Kith"
+        error={problem}
+      />
+      {/* The fallback: Kith's own app, where a brief is written in a conversation. Shown when the drop failed. */}
+      {problem && startLink ? <div><StartSearchButton link={startLink} /></div> : null}
+      <Text size="xs" tone="muted">Sourcing powered by Kith</Text>
+      <ThinkingScreen open={opening} messages={["Opening Kith…"]} />
+    </Stack>
   );
 }
 
