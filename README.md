@@ -171,7 +171,8 @@ workspace connects it once.
   in Kith ATS, can. The link holds no key and no return address.
 - **A job you already have.** A job made here by hand offers "Already have
   this job? Send it to Kith Sourcing." Once a job has
-  one, the job says how the search stands, with "View in Kith Sourcing". If
+  one, the job shows a block with Kith's question or how the search stands,
+  the counts to review, and "Review in Kith". If
   the connection breaks, an admin sees "Kith Sourcing needs reconnecting".
 
 It is one file, `src/KithSourcing.tsx`, and it is yours to restyle or delete.
