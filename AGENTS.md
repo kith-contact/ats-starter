@@ -24,7 +24,7 @@ who the app is for and what it does:
   `src/config.ts`): the client picker in `Jobs.tsx` is the example.
 - `brand`: the app's `name` (the browser tab, the sign-in screen, and the
   header until the workspace's own name has loaded), its accent `colour` as
-  hex, and a `logoUrl` for the menu's header.
+  hex (it replaces the Kith palette's blue; `null` keeps the blue), and a `logoUrl` for the menu's header.
 - `stages`: the recruiter's own word for a stage, by its id:
   `{ "SHORTLISTED": "Put forward" }`. It wins over the word in
   `src/stages.ts`. An id that is not one of the eleven is ignored.
@@ -186,8 +186,8 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/grades.ts` | This app's letter, words and colour for each grade. |
 | `src/When.tsx` | Recruit UI’s `RelativeDate`, shared with Kith ATS. Dates on cards and profiles show the relative time and open the exact local timestamp. |
 | `src/pages/Setup.tsx` | Key mode's first-run screen, which says how to get a key. OAuth mode never shows it. |
-| `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`), and the typeface's name. The typeface itself, Space Grotesk, is loaded in `src/main.tsx` from the `@fontsource/space-grotesk` package, so it is built into the app and nothing is fetched from another site. |
-| `index.html` | The page the app loads in. `class="antialiased"` on `<html>` smooths the text, as Kith ATS's own app does: keep it. |
+| `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`). The look is the kit's Kith palette, which names its own faces; Schibsted Grotesk and JetBrains Mono are loaded in `src/main.tsx` from the `@fontsource-variable` packages, so they are built into the app and nothing is fetched from another site. |
+| `index.html` | The page the app loads in. `data-theme="kith"` on `<html>` picks the kit's Kith palette (black and white, one blue, square panels, Schibsted Grotesk); `brand.colour` replaces only its blue. `class="antialiased"` smooths the text, as Kith ATS's own app does: keep both. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
 | `tools/pretend.mjs` | The pretend Kith ATS workspace behind `--sourcing` and `--people`: one job and people shaped like a real workspace's. It answers this app's requests by name. Add yours to it. |
 | `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |
