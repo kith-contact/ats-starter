@@ -605,8 +605,8 @@ async function kithSourcing() {
       await page.click("Try again", `${PROMPT} button`);
       await page.waitFor(`document.querySelector("[data-kith-search]")`);
       must(world.started.at(-1) === "job_1" && ats.calls.at(-1).apiKey === "pretend_key", "startKithSearch did not reach the API for this job.");
-      const view = await page.evaluate(`(() => { const a = [...document.querySelectorAll("[data-kith-search] a")].find(a => a.innerText.includes("View in Kith Sourcing")); return a ? a.getAttribute("href") : null; })()`);
-      must(view === world.search.searchUrl, `"View in Kith Sourcing" opens ${view}, not the search's own address.`);
+      const view = await page.evaluate(`(() => { const a = [...document.querySelectorAll("[data-kith-search] a")].find(a => /Review in Kith/i.test(a.innerText)); return a ? a.getAttribute("href") : null; })()`);
+      must(view === world.search.searchUrl, `"Review in Kith" opens ${view}, not the search's own address.`);
       await shot("job-search");
 
       // ── Connected: the jobs screen leads with the drop zone, and it cannot be hidden ──

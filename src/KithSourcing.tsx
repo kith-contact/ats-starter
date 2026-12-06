@@ -42,13 +42,12 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { DropZone, type DropZoneState } from "@epicbagel/saas-kit/primitives/drop-zone";
+import { FeaturePanel } from "@epicbagel/saas-kit/primitives/feature-panel";
 import { ThinkingScreen } from "@epicbagel/saas-kit/primitives/thinking-screen";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
-import { Badge } from "@epicbagel/saas-kit/primitives/badge";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { ConnectPrompt } from "@epicbagel/saas-kit/primitives/connect-prompt";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
-import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { useCopyToClipboard } from "@epicbagel/saas-kit/hooks/use-copy-to-clipboard";
 import { useDismissed } from "@epicbagel/saas-kit/hooks/use-dismissed";
 import { ApiError, gql, useLoad } from "./api";
@@ -209,6 +208,11 @@ function failure(caught: unknown) {
   return "Kith couldn't start the search from here.";
 }
 
+/** Kith's name as its wordmark sets it: capitals, heavy, spaced. */
+function KithMark() {
+  return <strong className="font-black uppercase tracking-[0.2em]">Kith</strong>;
+}
+
 export function BriefDrop({ startLink }: { startLink: string | null }) {
   const [state, setState] = useState<DropZoneState>("idle");
   const [name, setName] = useState("");
@@ -249,21 +253,23 @@ export function BriefDrop({ startLink }: { startLink: string | null }) {
   return (
     <Stack gap="sm" className={MARK} data-brief-drop={state}>
       <DropZone
+        variant="feature"
         onFiles={send}
         accept={BRIEF_TYPES}
         state={state}
         label="Drop a brief to start a search"
-        description="A spec, call notes or screenshots. Or tap to choose."
+        description="Spec, call notes or screenshots"
         dragLabel="Let go to send it to Kith"
         busyLabel="Kith is reading your brief"
         busyDescription={name}
         doneLabel="Brief sent to Kith"
         doneDescription="Opening the search in Kith"
         error={problem}
+        footer={<>Sourcing powered by <KithMark /></>}
+        footerHref={startLink ?? undefined}
       />
       {/* The fallback: Kith's own app, where a brief is written in a conversation. Shown when the drop failed. */}
       {problem && startLink ? <div><StartSearchButton link={startLink} /></div> : null}
-      <Text size="xs" tone="muted">Sourcing powered by Kith</Text>
       <ThinkingScreen open={opening} messages={["Opening Kith…"]} />
     </Stack>
   );
@@ -279,7 +285,12 @@ interface Search {
   /** What Kith is waiting to be told, if anything. */
   question: { text: string } | null;
 }
-interface JobSourcing { kithSearch: Search | null; tranches: { edges: unknown[] } }
+interface JobSourcing {
+  kithSearch: Search | null;
+  tranches: { edges: unknown[] };
+  /** People on the job by stage: the sourced ones are waiting for a Yes or No. */
+  pipelineSummary: { stages: Array<{ stage: string; count: number }> } | null;
+}
 
 /** How far a search has got, in this app's words. */
 const STANDS = {
@@ -291,7 +302,7 @@ const STANDS = {
 };
 const SEARCH = `status searchUrl replyUrl question { text }`;
 // A tranche is one shortlist delivered to the job.
-const JOB_SEARCH = `query JobSearch($id: ID!) { job(id: $id) { kithSearch { ${SEARCH} } tranches(first: 50) { edges { node { id } } } } }`;
+const JOB_SEARCH = `query JobSearch($id: ID!) { job(id: $id) { kithSearch { ${SEARCH} } tranches(first: 50) { edges { node { id } } } pipelineSummary { stages { stage count } } } }`;
 const START = `mutation StartSearch($input: StartKithSearchInput!) { startKithSearch(input: $input) { outcome error kithSearch { ${SEARCH} } } }`;
 
 function JobSearch({ jobId }: { jobId: string }) {
@@ -330,14 +341,26 @@ function JobSearch({ jobId }: { jobId: string }) {
   );
 
   const shortlists = data.tranches.edges.length;
-  const stands = search.question ? `Kith asks: ${search.question.text}` : search.status ? STANDS[search.status] : "Kith is reading the brief.";
+  const toReview = (data.pipelineSummary?.stages ?? []).reduce((sum, entry) => sum + (entry.stage === "SOURCED" ? entry.count : 0), 0);
+  // "17 to review · 1 question for you · 2 shortlists", each part left out when it is zero.
+  const counts = [
+    toReview ? `${toReview} to review` : null,
+    search.question ? "1 question for you" : null,
+    shortlists ? `${shortlists} ${shortlists === 1 ? "shortlist" : "shortlists"}` : null,
+  ].filter(Boolean).join(" · ");
   const url = (search.question && search.replyUrl) || search.searchUrl;
   return (
-    <Stack direction="horizontal" gap="sm" align="center" wrap data-kith-search={search.status ?? "NEW"}>
-      <Badge variant="outline" size="compact" shrink={false}>Kith Sourcing</Badge>
-      <Text size="sm" tone="muted">{stands}{shortlists ? ` ${shortlists} ${shortlists === 1 ? "shortlist" : "shortlists"} delivered.` : ""}</Text>
-      {/* Kith's own address for the search. Anything that is not an https link is left out. */}
-      {url?.startsWith("https://") ? <Anchor variant="text" underline href={url} target="_blank" rel="noreferrer">{search.question ? "Answer in Kith Sourcing" : "View in Kith Sourcing"}</Anchor> : null}
-    </Stack>
+    // Kith's question as the message, or where the search stands; the strip opens Kith's own address for the search (an https link, else none).
+    <FeaturePanel
+      className={MARK}
+      role="region"
+      aria-label="Kith Sourcing search"
+      data-kith-search={search.status ?? "NEW"}
+      eyebrow={counts || undefined}
+      footer={search.question ? <>Answer and review in <KithMark /></> : <>Review in <KithMark /></>}
+      footerHref={url?.startsWith("https://") ? url : undefined}
+    >
+      {search.question ? search.question.text : search.status ? STANDS[search.status] : "Kith is reading the brief."}
+    </FeaturePanel>
   );
 }
