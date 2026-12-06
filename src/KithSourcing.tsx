@@ -112,6 +112,12 @@ interface Props {
 const START_LINE = "Tell Kith who you need. The job appears here and each shortlist lands on it.";
 
 /** Kith's address for starting a search, once Kith Sourcing is connected. Null until then, and while it is being read. */
+/** Kith Sourcing is connected here: the drop zone is how a job starts, so "New job" can step aside. */
+export function useKithConnected() {
+  const connection = useConnection();
+  return connection?.status === "CONNECTED" && connection.isConfigured === true;
+}
+
 export function useStartSearchLink() {
   const connection = useConnection();
   return connection?.status === "CONNECTED" && connection.isConfigured ? connection.startLink : null;
