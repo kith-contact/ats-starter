@@ -11,9 +11,12 @@ import type { PeopleTabProps } from "./ReviewTab";
 const COLUMNS = STAGES.map(stage => ({ id: stage.id, title: stage.label, tone: stage.tone }));
 
 export function BoardTab({ people, loading, error, search, onSearchChange, filters, onFiltersChange, schema, work }: PeopleTabProps) {
+  const occupied = new Set(people?.map(place => place.stage));
+  const openingStage = COLUMNS.find(column => occupied.has(column.id));
   return (
     <CandidatePipelineBoard<Place>
       columns={COLUMNS}
+      defaultStage={openingStage?.id}
       items={people}
       loading={loading}
       error={error ?? undefined}

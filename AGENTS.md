@@ -501,11 +501,12 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   addresses of pictures (the page rules in `server.mjs` allow any `https:`
   picture). A banner made from a cached LinkedIn cover is good for an hour:
   read it again, do not store it.
-- The pipeline board shows one stage at a time on a phone, and opens on the
-  first stage even when it is empty. Check the installed board types before changing its initial stage. The board is generic, so it works for deals
-  too: pass every label.
-- The board's and the cards' default wording says "candidates": change it with
-  `labels` and `empty`.
+- Use Recruit UI's `CandidatePipelineBoard` for candidate and lead boards. It uses
+  SaaS Kit's `ResourceList` board. On a phone, `defaultStage` selects an opening
+  column while preserving the stage order and the reader’s subsequent tab choice.
+  The job board starts at the first stage with a visible candidate.
+  For a read-only board, supply the card, labels and empty state for its records
+  and omit `onMove`.
 - In the frame, the kit's `BackBar` makes the page 16px too wide from 1024px
   up. `Job.tsx` shows it on a phone only (`visibility="mobile"`), as Kith
   ATS's own app does; on a desktop the way back is the menu.
@@ -515,10 +516,10 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   `DefinitionList`.
 - `CurrentCompanyPopover` does not wrap or shorten a long company name, so on a
   phone a very long one runs to the card's edge. That is Recruit UI's to fix.
-- `CandidateProfileHeader` with `actionsPlacement="aside"` puts its actions over
-  the name on a phone. Put a control such as a stage select in the body.
-- `InterviewScheduler` holds one appointment and takes its date and time in
-  UTC whatever `timeZone` says. `PlacementTermsBlock` requires a fee.
+- `CandidateProfileHeader` wraps wide aside actions on a phone.
+- `InterviewScheduler` uses `entryTimeZone` for the form and keeps the
+  scheduled instant in UTC. `timeZone` shows a second clock.
+  `PlacementTermsBlock` accepts terms with a fee still to be agreed.
 - Small traps in the kit: `CardContent` has no top padding without a
   `CardHeader`; `DefinitionItem` breaks a long value such as an email
   mid-word, so give it a line of its own; a grid column needs `min-w-0` or one
