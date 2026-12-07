@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@epicbagel/saas-kit':
-        specifier: 1.69.0
-        version: 1.69.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        specifier: 1.70.0
+        version: 1.70.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.1
         version: 5.3.1
@@ -18,8 +18,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@recruiteros/recruit-ui':
-        specifier: github:RecruiterOS/recruit-ui#6fbbcfae1bc78f438c16dc61f77d477e64dcbc91
-        version: https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/6fbbcfae1bc78f438c16dc61f77d477e64dcbc91(@epicbagel/saas-kit@1.69.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5))(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: github:RecruiterOS/recruit-ui#c15bbfc619be9fed05c073b5dad681943d857673
+        version: https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/c15bbfc619be9fed05c073b5dad681943d857673(@epicbagel/saas-kit@1.70.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5))(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
@@ -65,8 +65,8 @@ packages:
   '@date-fns/tz@1.5.0':
     resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
-  '@epicbagel/saas-kit@1.69.0':
-    resolution: {integrity: sha512-S2SOAi/d4IF2BApqOzRCqAhT8gz82FZPW8t4Kx66slN573F0Do/Lu/hc6XGBHQ6JbYCoW+EEZYnOLzGMJRA7UQ==}
+  '@epicbagel/saas-kit@1.70.0':
+    resolution: {integrity: sha512-ZHE0pYFPg3XRc3bboEDHnx6Rova1TRJo+MDOw+Fxx3OUqGZEtQokQcLOAyvkakOrRLNApBE15hY/kDxRv5ULpQ==}
     peerDependencies:
       lucide-react: '>=0.400.0 <2'
       react: ^18.0.0 || ^19.0.0
@@ -804,12 +804,12 @@ packages:
   '@radix-ui/rect@1.1.3':
     resolution: {integrity: sha512-JtyZR+mqgBibTo8xea3B6ZRmzZiM/YeVBtUkas6zMuXjAlfIFIW2FgqeM9eLyvEaYX66vr6DJMK+4U6LV0KhNw==}
 
-  '@recruiteros/recruit-ui@https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/6fbbcfae1bc78f438c16dc61f77d477e64dcbc91':
-    resolution: {tarball: https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/6fbbcfae1bc78f438c16dc61f77d477e64dcbc91}
-    version: 0.46.0
+  '@recruiteros/recruit-ui@https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/c15bbfc619be9fed05c073b5dad681943d857673':
+    resolution: {tarball: https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/c15bbfc619be9fed05c073b5dad681943d857673}
+    version: 0.47.1
     engines: {node: '>=22'}
     peerDependencies:
-      '@epicbagel/saas-kit': ^1.54.0
+      '@epicbagel/saas-kit': ^1.68.2
       lucide-react: '>=0.400.0 <2'
       react: '>=18.2 <20'
       react-dom: '>=18.2 <20'
@@ -1882,7 +1882,7 @@ snapshots:
 
   '@date-fns/tz@1.5.0': {}
 
-  '@epicbagel/saas-kit@1.69.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+  '@epicbagel/saas-kit@1.70.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
       '@radix-ui/react-alert-dialog': 1.2.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-aspect-ratio': 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2724,9 +2724,9 @@ snapshots:
 
   '@radix-ui/rect@1.1.3': {}
 
-  '@recruiteros/recruit-ui@https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/6fbbcfae1bc78f438c16dc61f77d477e64dcbc91(@epicbagel/saas-kit@1.69.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5))(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@recruiteros/recruit-ui@https://codeload.github.com/RecruiterOS/recruit-ui/tar.gz/c15bbfc619be9fed05c073b5dad681943d857673(@epicbagel/saas-kit@1.70.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5))(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@epicbagel/saas-kit': 1.69.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+      '@epicbagel/saas-kit': 1.70.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(lucide-react@1.83.0(@types/react@19.3.3)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-icons@5.7.0(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       date-fns: 4.4.0
       lucide-react: 1.83.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
