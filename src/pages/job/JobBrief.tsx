@@ -30,6 +30,8 @@ export function JobBrief({ job, onChanged, say }: { job: Brief; onChanged: () =>
     <JobBriefCard
       {...jobBriefView({ roleTitle: job.title, companyName: job.companyName, roleDescription: job.description, location: job.location, salaryMin: job.salaryMin, salaryMax: job.salaryMax, mustHaves: job.mustHaves, niceToHaves: job.niceToHaves, redFlags: job.redFlags }, { title: "generic" })}
       presentation="preview"
+      // The page's header names the job: the card keeps "Job brief" as its name only.
+      hideTitle
       version={{ number: job.briefRevision, current: true }}
       onRulesChange={saveList}
       footer={<BriefVersions jobId={job.id} revision={job.briefRevision} />}

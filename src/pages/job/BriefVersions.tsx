@@ -76,6 +76,8 @@ function Versions({ jobId, onClose }: { jobId: string; onClose: () => void }) {
                     <JobBriefCard
                       {...jobBriefView({ roleTitle: version.brief.title, companyName: version.brief.companyName, roleDescription: version.brief.description, location: version.brief.location, salaryMin: version.brief.salaryMin, salaryMax: version.brief.salaryMax, mustHaves: version.brief.mustHaves, niceToHaves: version.brief.niceToHaves, redFlags: version.brief.redFlags }, { title: "generic", current: false })}
                       presentation="preview"
+                      // The dialog is titled; each earlier version is a one-line strip that opens to its card.
+                      hideTitle
                       titleLevel={3}
                       version={{ number: version.revision, current: false }}
                     />
