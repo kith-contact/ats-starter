@@ -5,6 +5,7 @@
 //   3. Sign in with Kith OAuth mode: /api/auth/login, /api/auth/callback, and each person's own tokens
 //   4. Kith ATS          POST /api/graphql is passed on with the key or the person's token added here
 //   4b. Files            POST /api/upload: a file from a signed-in page, passed on to where Kith ATS says it goes
+//   4c. Starter updates  POST /api/starter: the releases of the Kith ATS starter this app has not had
 //   5. PUBLIC ROUTES     the one place for anything that works without signing in
 //   6. Pages             the built app in ./dist
 //
@@ -17,6 +18,7 @@
 // None of them is ever sent to a browser, except sealed inside the session cookie.
 import { createServer } from "node:http";
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -591,6 +593,74 @@ async function ask(query, variables) {
   return body.data;
 }
 
+// ─── 4c. Starter updates ────────────────────────────────────────────────────
+// This app was made from the Kith ATS starter, a public repository that keeps
+// changing. starter.json (at the top of the project) says which release of it
+// this app is up to date with, and the starter's own releases.json lists every
+// release. POST /api/starter answers the releases this app has not had, which
+// the app shows as a thin notice with a prompt for Claude Code
+// (src/StarterUpdate.tsx). It is read here because a page may talk to this
+// server only (the page rules, below).
+//
+// Nothing about this app is sent: it is a plain GET of a public file, at most
+// once an hour, whoever asks. Whatever goes wrong (no starter.json, the file
+// can't be reached or read), the answer is "nothing new", never an error.
+const STARTER_RELEASES = (address => (trusted(address) ? address : ""))((process.env.STARTER_RELEASES_URL || "").trim() || "https://raw.githubusercontent.com/kith-contact/ats-starter/main/releases.json");
+const RELEASE_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+/** 1 when release `a` is newer than `b`, -1 when older, 0 when the same. */
+const compareVersions = (a, b) => {
+  const [x, y] = [a, b].map(version => version.split(".").map(Number));
+  return Math.sign(x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+};
+/** The release in starter.json, or null for an app with none (one made before releases, or a file that doesn't read). */
+const STARTER_VERSION = (() => {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL("./starter.json", import.meta.url), "utf8"));
+    return typeof version === "string" && RELEASE_VERSION.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+})();
+
+const short = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+/** releases.json as this app shows it: each release that reads as one, newest first. Anything else in the file is left out. */
+export function readReleases(file) {
+  const list = Array.isArray(file?.releases) ? file.releases.slice(0, 200) : [];
+  return list
+    .filter(release => release && typeof release.version === "string" && RELEASE_VERSION.test(release.version))
+    .map(release => ({
+      version: release.version,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(release.date) ? release.date : null,
+      title: short(release.title, 120),
+      changes: (Array.isArray(release.changes) ? release.changes : []).map(change => short(change, 240)).filter(Boolean).slice(0, 8),
+    }))
+    .sort((a, b) => compareVersions(b.version, a.version));
+}
+
+let starterRead = { at: 0, releases: [] };
+/** The starter's releases, read at most once an hour (a failed read is tried again after five minutes). */
+async function starterReleases() {
+  if (Date.now() < starterRead.at) return starterRead.releases;
+  try {
+    const response = await fetch(STARTER_RELEASES, { signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error(`answered ${response.status}`);
+    const text = await response.text();
+    if (text.length > 200_000) throw new Error("is too large");
+    starterRead = { at: Date.now() + 60 * MINUTES, releases: readReleases(JSON.parse(text)) };
+  } catch (error) {
+    console.error(`The starter's releases could not be read: ${error.message}`);
+    starterRead = { at: Date.now() + 5 * MINUTES, releases: starterRead.releases };
+  }
+  return starterRead.releases;
+}
+
+/** POST /api/starter: this app's release, and the newer ones (newest first, twenty at most). */
+async function starterUpdates(res) {
+  if (!STARTER_VERSION || !STARTER_RELEASES) return send(res, 200, { version: STARTER_VERSION, latest: null, releases: [] });
+  const releases = (await starterReleases()).filter(release => compareVersions(release.version, STARTER_VERSION) > 0).slice(0, 20);
+  send(res, 200, { version: STARTER_VERSION, latest: releases[0]?.version ?? null, releases });
+}
+
 // ─── 5. PUBLIC ROUTES ───────────────────────────────────────────────────────
 // Everything else needs a signed-in person (the password, or Sign in with Kith).
 // A route in this section is open to the whole internet, and the key behind it
@@ -715,6 +785,7 @@ export async function handleRequest(req, res) {
     if (path === "/api/login" && !OAUTH) return await login(req, res);
     if (path === "/api/logout") return OAUTH ? await oauthLogout(req, res) : send(res, 200, { signedIn: false }, { "set-cookie": sessionCookie(req, 0) });
     if (path === "/api/graphql") return await graphql(req, res);
+    if (path === "/api/starter") return await starterUpdates(res);
     if (path.startsWith("/api/public/")) return await publicRoute(req, res, path);
     fail(res, 404, "APP_NOT_FOUND", "Not found.");
   } catch (error) {

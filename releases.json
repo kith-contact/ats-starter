@@ -1,0 +1,15 @@
+{
+  "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-09",
+      "title": "The app says when the starter has moved on",
+      "changes": [
+        "A thin notice at the top of the app when a newer starter is out, with what changed.",
+        "One click copies a prompt that has Claude Code bring the new release into your app.",
+        "Hide the notice and it stays away until the next release."
+      ]
+    }
+  ]
+}

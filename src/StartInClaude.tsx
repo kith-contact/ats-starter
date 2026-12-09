@@ -86,7 +86,7 @@ export function startPrompt({ repo, origin, live, kith }: PromptFacts, next = fa
 }
 
 /** What the prompt and the steps are made from: the repo, this page's address, and how people sign in. */
-function useFacts(): PromptFacts {
+export function useFacts(): PromptFacts {
   const kith = useContext(SignsInWithKith);
   const origin = window.location.origin;
   const live = !/^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);

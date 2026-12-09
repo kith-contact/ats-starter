@@ -37,6 +37,7 @@ import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
 import { BuildInClaude, SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
+import { StarterUpdate } from "./StarterUpdate";
 
 /**
  * Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own.
@@ -228,6 +229,8 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
             <Button variant="outline" size="sm" onClick={() => void signOut().then(onSignedOut)}><LogOut />Sign out</Button>
           </>
         ) : undefined}
+        // The thin notice that a newer starter is out (src/StarterUpdate.tsx). Nothing, while there is none.
+        subHeader={<StarterUpdate />}
         contentWidth="full"
       >
         <Routes>

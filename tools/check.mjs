@@ -8,6 +8,7 @@
 //   node tools/check.mjs --new-job    (also opens a job with the New job form, then archives it)
 //   node tools/check.mjs --sourcing   (the "Connect Kith Sourcing" prompt alone, against a pretend Kith ATS: needs only `pnpm build`)
 //   node tools/check.mjs --people     (every screen against a pretend Kith ATS with people on a job: needs only `pnpm build`)
+//   node tools/check.mjs --update     (the "a newer starter is out" notice alone, against pretend releases: needs only `pnpm build`)
 //
 // `--move` and `--new-job` change real records, each read back from the API.
 // Use them on a test workspace, not on a recruiter's live one.
@@ -31,6 +32,8 @@
 //
 // That cookie is the person's sign-in: keep it out of .env, files and chat.
 // (`pnpm check:auth` tries sign-in itself, against a pretend Kith, with no browser.)
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../config.mjs";
 import { fakeAts, startApp } from "./auth-check.mjs";
@@ -715,6 +718,106 @@ function shooter(page, size, prefix = "") {
   };
 }
 
+// ─── 3b. STARTER UPDATES ────────────────────────────────────────────────────
+// `--update` tries the notice that a newer starter is out (src/StarterUpdate.tsx). The real starter
+// has a newer release only now and then, so this starts its own copy of the built app against a
+// pretend Kith ATS and a pretend releases.json two releases ahead of starter.json, then one with
+// nothing newer. It needs no account and changes nothing real.
+async function starterUpdate() {
+  const { version } = JSON.parse(readFileSync(new URL("../starter.json", import.meta.url), "utf8"));
+  const [major, minor] = version.split(".").map(Number);
+  const [next, latest] = [`${major}.${minor + 1}.0`, `${major}.${minor + 2}.0`];
+  const file = {
+    releases: [
+      { version: latest, date: "2026-12-20", title: "Interview notes on a person's page", changes: ["Notes from each interview sit on the person's page, newest first.", "A call's summary can be saved as a note in one click."] },
+      { version: next, date: "2026-12-14", title: "Faster job boards", changes: ["A board with hundreds of people opens at once."] },
+      { version, date: "2026-12-09", title: "Where this app is", changes: ["Not shown: this app has it."] },
+      { version: "not-a-version", title: "Left out", changes: ["A release that does not read as one is never shown."] },
+    ],
+  };
+  const releases = createServer((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(releases.file)); });
+  await new Promise(done => releases.listen(0, "127.0.0.1", done));
+  releases.file = file;
+  const ats = await fakeAts({ apiKey: "pretend_key" });
+  ats.answer = pretendWorkspace().answer;
+  const settings = { KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1", STARTER_RELEASES_URL: `http://127.0.0.1:${releases.address().port}/releases.json` };
+  const app = await startApp(settings);
+  const BAR = "[data-slot=context-bar]";
+  const must = (passed, what) => { if (!passed) throw new Error(what); };
+
+  for (const size of SIZES) {
+    const page = await launch(size);
+    const shot = shooter(page, size, "update-");
+    const bar = () => page.evaluate(`document.querySelector("${BAR}")?.innerText ?? null`);
+    try {
+      await page.goto(app.url + "/jobs");
+      await page.evaluate(`localStorage.clear()`);
+      await page.goto(app.url + "/jobs");
+      await page.waitFor(`document.querySelector("${BAR}")`);
+      must((await bar()).includes(latest), `The notice does not name the newest release, ${latest}.`);
+      await shot("notice", { full: false });
+      // Headless Chromium will not copy without being asked twice, so the check stands in for the clipboard and reads what it was given.
+      await page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: text => { window.copiedPrompt = text; return Promise.resolve(); } } })`);
+      const copied = async where => {
+        const prompt = await page.evaluate(`window.copiedPrompt || ""`);
+        must([`release ${version}`, `Release ${latest}`, `starter-v${version}`, `starter-v${latest}`, "starter.json", "kith-contact/ats-starter"].every(need => prompt.includes(need)), `${where} "Copy update prompt" copied something unexpected: ${JSON.stringify(prompt)}`);
+        must(!/\b(oak|rbk|ksvc)_[A-Za-z0-9_-]{8,}|__Host-|password|pretend_key/i.test(prompt), `${where} update prompt holds something that looks like a key, a cookie or a password.`);
+        await page.evaluate(`window.copiedPrompt = ""`);
+        return prompt;
+      };
+      if (!size.mobile) { // a phone's notice has room for "What's new" alone: the prompt is copied from there
+        await page.click("Copy update prompt", `${BAR} button`);
+        console.log(`The notice copies this prompt:\n${(await copied("The notice's")).replace(/^/gm, "    ")}`);
+      }
+      await page.click("What's new", `${BAR} button`);
+      await page.waitForText("What's new in the starter");
+      await page.sleep(500); // the phone's sheet slides up
+      const dialog = await page.evaluate(`document.querySelector("[role=dialog]").innerText`);
+      must(dialog.includes("Interview notes on a person's page") && dialog.includes("Faster job boards") && dialog.includes("A board with hundreds of people opens at once."), "What's new does not list the releases this app has not had.");
+      must(!dialog.includes("Where this app is") && !dialog.includes("Left out"), "What's new lists a release this app already has, or one that is not a release.");
+      must(dialog.includes(`This app is on ${version}`), "What's new does not say which release the app is on.");
+      await shot("whats-new", { full: false });
+      await page.click("Copy update prompt", "[role=dialog] button");
+      await copied("What's new's");
+      await page.click("Hide until the next release", "[role=dialog] button");
+      await page.sleep(400);
+      must((await bar()) === null, "Hiding the notice left it on the page.");
+      must(await page.evaluate(`localStorage.getItem("ats-starter-update-${latest}") === "1"`), "Hiding the notice was not remembered under this release's own name, so the next release would stay hidden too.");
+      await page.goto(app.url + "/jobs");
+      await page.waitFor(`document.querySelector("${FRAME}")`);
+      await page.sleep(800);
+      must((await bar()) === null, "A hidden notice came back on the next visit.");
+    } catch (error) {
+      failures.push(`update, ${size.name}: ${error.message}`);
+    } finally {
+      for (const problem of new Set(page.problems)) failures.push(`update, ${size.name}: the page reported ${problem}`);
+      await page.close();
+    }
+  }
+  await app.stop();
+
+  // Nothing newer, and a releases file that cannot be read: no notice, and no error on the page.
+  for (const [what, change] of [["with nothing newer", () => { releases.file = { releases: file.releases.slice(2) }; }], ["when the releases cannot be read", () => { releases.file = "not the file"; }]]) {
+    change();
+    const quiet = await startApp(settings);
+    const page = await launch(SIZES[0]);
+    try {
+      await page.goto(quiet.url + "/jobs");
+      await page.waitFor(`document.querySelector("${FRAME}")`);
+      await page.sleep(1200);
+      must((await page.evaluate(`document.querySelector("${BAR}")?.innerText ?? null`)) === null, `The notice showed ${what}.`);
+    } catch (error) {
+      failures.push(`update: ${error.message}`);
+    } finally {
+      for (const problem of new Set(page.problems)) failures.push(`update, ${what}: the page reported ${problem}`);
+      await page.close();
+      await quiet.stop();
+    }
+  }
+  await ats.close();
+  await new Promise(done => { releases.closeAllConnections(); releases.close(done); });
+}
+
 // `--people` starts its own copy of the built app against a pretend Kith ATS with people in it, and checks that instead of the running app.
 let pretend = null;
 if (process.argv.includes("--people")) {
@@ -729,6 +832,7 @@ if (process.argv.includes("--people")) {
 
 // `--sourcing` runs by itself, against its own pretend Kith ATS: it needs no running app.
 if (process.argv.includes("--sourcing")) await kithSourcing();
+else if (process.argv.includes("--update")) await starterUpdate();
 else for (const size of SIZES) {
   const page = await launch(size);
   const shot = shooter(page, size);
