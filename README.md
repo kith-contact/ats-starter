@@ -147,6 +147,16 @@ Claude read `CLAUDE.md`, `BRIEF.md` and the recent git log, ask what you want
 to change next, and build it. It is one file,
 `src/StartInClaude.tsx`, and it is yours to restyle or delete.
 
+### When the starter moves on
+
+Your app is a copy of this starter, and the starter keeps getting better.
+When a newer release is out, a thin notice shows at the top of your app:
+what is new, and "Copy update prompt". Paste that into Claude Code and it
+brings the release into your app, keeps what you have changed, and tells you
+what it left out. Or hide the notice, and it stays away until the next
+release. `starter.json` says which release your app is up to date with, and
+[`releases.json`](releases.json) lists every release.
+
 ## Kith Sourcing
 
 Kith Sourcing finds the people. You start a search by giving Kith a brief,

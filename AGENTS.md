@@ -332,6 +332,7 @@ node tools/check.mjs --move       # also moves one person a stage and back
 node tools/check.mjs --new-job    # also opens a job with the New job form, then archives it
 node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
 node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job and in the Rolodex, each screen's actions pressed once. Needs the build only.
+node tools/check.mjs --update     # the "a newer starter is out" notice, against pretend releases. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
 
@@ -348,11 +349,13 @@ scroll, and cannot see a cramped or misaligned screen. The two flags change
 real records, each read back from the API: ask the recruiter first, or use a
 test workspace.
 
-`check.mjs` has four parts: `SCREENS` (add each screen you build), `WRITES`
+`check.mjs` has five parts: `SCREENS` (add each screen you build), `WRITES`
 (add a check for each thing your screens save), Kith Sourcing (`--sourcing`:
 it starts its own copy of the built app against a pretend Kith ATS, so it
-needs no running app, no account and no sign-in, and saves `sourcing-*.png`)
-and the check itself, which you can leave alone. `--people` runs `SCREENS`
+needs no running app, no account and no sign-in, and saves `sourcing-*.png`),
+starter updates (`--update`: the same, with a pretend `releases.json` two
+releases ahead, saving `update-*.png`) and the check itself, which you can
+leave alone. `--people` runs `SCREENS`
 against the same pretend Kith ATS with people on its job (`tools/pretend.mjs`):
 most have no grade, decision or photo, as most real people do, one has
 everything and one has very long names. Look at the bare ones first: a screen
@@ -367,6 +370,56 @@ one after), `APP_URL` (the app's address, if it is somewhere else), `SHOTS`
 
 `pnpm dev` (http://localhost:5701) is for editing; the built app is what the
 recruiter gets, and only it applies the page rules in `server.mjs` (see below).
+
+## Starter updates
+
+This app was made from the Kith ATS starter
+(`https://github.com/kith-contact/ats-starter`), which keeps changing. Two
+files say where the app stands:
+
+- `starter.json`, in this repo: the release of the starter the app is up to
+  date with.
+- `releases.json`, on the starter's `main` branch: every release, newest
+  first, with a title and a few plain lines on what changed. The starter
+  tags each one `starter-v<version>`.
+
+The app's server reads the starter's `releases.json` at most once an hour
+(`POST /api/starter`, `server.mjs` "4c. Starter updates"). While a newer
+release is out, `src/StarterUpdate.tsx` shows a thin notice under the header:
+what is out, "What's new", "Copy update prompt" and a way to hide it until
+the next release (remembered in that browser). The recruiter pastes the
+prompt to you.
+
+**Bringing a release in.** The app was copied from the starter, so the two
+share no git history: never merge or rebase.
+
+1. Read `BRIEF.md` and the git log, so you know what this app changed on
+   purpose.
+2. Add the starter as a remote named `starter` (if it isn't one) and fetch
+   it with its tags.
+3. The changes are the diff from `starter-v<the version in starter.json>` to
+   `starter-v<the new one>`; `releases.json` says what each release is for.
+4. Take each change that fits, by hand where the app has changed the same
+   code. Keep what the app changed on purpose. Never take the starter's
+   `kith.config.json` or `BRIEF.md` over the app's own. Say what you left
+   out, and why.
+5. Run the checks above.
+6. Set `version` in `starter.json` to the new release. That is what tells
+   the app it is up to date: the notice goes once this is live.
+
+An app made before releases has no `starter.json`, and shows no notice. To
+bring it up to date, compare it with the starter's `main` as it is, bring in
+what fits the same way, and add `starter.json` with the newest release.
+
+Keep the notice. If the recruiter wants none, delete `src/StarterUpdate.tsx`
+and its line in `src/App.tsx`; the server's route can stay.
+
+**In the starter itself** (not an app made from it), a change an app would
+want is a release, in one commit: a new entry at the top of `releases.json`
+(what a recruiter gets, in plain words, a line each), the same version in
+`starter.json`, and after it is on `main` the tag `starter-v<version>` on
+that commit. A fix is a patch, something new a minor. A kit bump by itself
+is no release: it rides with the next one.
 
 ## Where the docs are
 
