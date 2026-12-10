@@ -37,6 +37,7 @@ import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
 import { BuildInClaude, SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
+import { HeldBack } from "./HeldBack";
 import { StarterUpdate } from "./StarterUpdate";
 
 /**
@@ -230,7 +231,8 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
           </>
         ) : undefined}
         // The thin notice that a newer starter is out (src/StarterUpdate.tsx). Nothing, while there is none.
-        subHeader={<StarterUpdate />}
+        // Above it, the line that says the app is waiting for Kith ATS (src/HeldBack.tsx). Nothing, the rest of the time.
+        subHeader={<><HeldBack /><StarterUpdate /></>}
         contentWidth="full"
       >
         <Routes>

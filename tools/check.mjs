@@ -9,6 +9,7 @@
 //   node tools/check.mjs --sourcing   (the "Connect Kith Sourcing" prompt alone, against a pretend Kith ATS: needs only `pnpm build`)
 //   node tools/check.mjs --people     (every screen against a pretend Kith ATS with people on a job: needs only `pnpm build`)
 //   node tools/check.mjs --update     (the "a newer starter is out" notice alone, against pretend releases: needs only `pnpm build`)
+//   node tools/check.mjs --held       (Kith ATS saying "wait", against a pretend one: the screen waits, says so, and loads. Needs only `pnpm build`)
 //
 // `--move` and `--new-job` change real records, each read back from the API.
 // Use them on a test workspace, not on a recruiter's live one.
@@ -818,6 +819,48 @@ async function starterUpdate() {
   await new Promise(done => { releases.closeAllConnections(); releases.close(done); });
 }
 
+// ─── 3c. KITH ATS SAYS WAIT ─────────────────────────────────────────────────
+// `--held` tries what happens when Kith ATS says the app has asked for too much in a minute (429, with how
+// long to wait). A real workspace says so only after a hundred and more requests, so this starts its own copy
+// of the built app against a pretend Kith ATS that refuses everything, then takes requests again. The screen
+// must say it is waiting, show no error, and load by itself once it may (src/api.ts, "One gate for every request").
+async function heldBack() {
+  const ats = await fakeAts({ apiKey: "pretend_key" });
+  ats.answer = pretendWorkspace().answer;
+  const app = await startApp({ KITH_ATS_API_KEY: "pretend_key", KITH_ATS_ENDPOINT: ats.endpoint, ALLOW_NO_PASSWORD: "1", STARTER_RELEASES_URL: "http://127.0.0.1:9/none.json" });
+  const BAR = "[data-slot=context-bar]";
+  const must = (passed, what) => { if (!passed) throw new Error(what); };
+  for (const size of SIZES) {
+    const page = await launch(size);
+    const shot = shooter(page, size, "held-");
+    try {
+      ats.status = 429;
+      ats.wait = 6;
+      await page.goto(app.url + "/jobs");
+      await page.waitFor(`document.querySelector("${BAR}")?.innerText.toLowerCase().includes("carries on in")`);
+      await shot("waiting", { full: false });
+      must(!(await page.evaluate(`Boolean(document.querySelector("[role=alert], [data-slot=job-summary-card], [data-slot=empty-state]"))`)), "The screen showed an error, or an empty list, while Kith ATS only said to wait.");
+      const refused = ats.calls.length;
+      await page.sleep(2500);
+      must(ats.calls.length === refused, `The app kept asking while it was told to wait: ${ats.calls.length - refused} more requests.`);
+      ats.status = null; // Kith ATS takes requests again: nobody presses anything
+      await page.waitFor(`document.querySelector("[data-slot=job-summary-card], [data-slot=empty-state]")`, 20_000);
+      await page.sleep(1200);
+      must((await page.evaluate(`document.querySelector("${BAR}")?.innerText ?? ""`)).toLowerCase().includes("carries on in") === false, "The waiting line stayed after the screen loaded.");
+      must(!(await page.evaluate(`Boolean(document.querySelector("[role=alert]"))`)), "The screen showed an error after the wait.");
+      await shot("loaded", { full: false });
+    } catch (error) {
+      failures.push(`held, ${size.name}: ${error.message}`);
+    } finally {
+      // The refusals themselves are in the browser's log, as any refused request is. Anything else is a problem.
+      for (const problem of new Set(page.problems)) if (!/status of 429/.test(problem)) failures.push(`held, ${size.name}: the page reported ${problem}`);
+      await page.close();
+    }
+  }
+  await app.stop();
+  await ats.close();
+}
+
 // `--people` starts its own copy of the built app against a pretend Kith ATS with people in it, and checks that instead of the running app.
 let pretend = null;
 if (process.argv.includes("--people")) {
@@ -833,6 +876,7 @@ if (process.argv.includes("--people")) {
 // `--sourcing` runs by itself, against its own pretend Kith ATS: it needs no running app.
 if (process.argv.includes("--sourcing")) await kithSourcing();
 else if (process.argv.includes("--update")) await starterUpdate();
+else if (process.argv.includes("--held")) await heldBack();
 else for (const size of SIZES) {
   const page = await launch(size);
   const shot = shooter(page, size);

@@ -4,7 +4,7 @@
 // is for: `attachCandidateDocument`, `addCandidateFromCv` or `addJobDocument`.
 // server.mjs fixes what may be sent: these purposes, these kinds of file (documents, and for a
 // dropped brief CSV and images too), 15 MB.
-import { ApiError } from "./api";
+import { ApiError, inTurn } from "./api";
 
 export type UploadPurpose = "CANDIDATE_DOCUMENT" | "CV" | "JOB_DOCUMENT";
 export interface Uploaded { key: string; filename: string; mimeType: string }
@@ -19,13 +19,7 @@ const typeOf = (file: File) => file.type || BY_EXTENSION[file.name.split(".").po
 /** `ownerId` is what the file belongs to (a person's id, a job's): it only groups the file in storage. */
 export async function uploadFile(file: File, purpose: UploadPurpose, ownerId?: string): Promise<Uploaded> {
   const asked = new URLSearchParams({ purpose, filename: file.name, ...(ownerId ? { ownerId } : {}) });
-  let response: Response;
-  try {
-    response = await fetch(`/api/upload?${asked}`, { method: "POST", headers: { "content-type": typeOf(file) }, body: file });
-  } catch {
-    throw new ApiError("Could not reach the app. Check your connection and try again.");
-  }
-  const answer = await response.json().catch(() => null);
+  const { response, answer } = await inTurn(() => fetch(`/api/upload?${asked}`, { method: "POST", headers: { "content-type": typeOf(file) }, body: file }));
   const error = answer?.errors?.[0];
   if (error) {
     if (error.extensions?.code === "APP_SIGNED_OUT" || error.extensions?.code === "APP_NOT_A_MEMBER") window.dispatchEvent(new CustomEvent("app:session", { detail: error.extensions.code }));

@@ -123,7 +123,8 @@ export async function fakeIssuer({ clientId, clientSecret, redirectUris }) {
 
 // ─── THE PRETEND KITH ATS ───────────────────────────────────────────────────
 // Takes a GraphQL POST with a token the pretend sign-in service issued, or
-// with `apiKey`. `status` forces an answer (403: not a member). `rejected`
+// with `apiKey`. `status` forces an answer (403: not a member; 429: over its
+// limit, with `wait` as the seconds it says to wait). `rejected`
 // holds tokens it no longer takes. `answer` is what a good request gets back.
 //
 // It also stands in for file storage: a `createUploadUrl` call is answered with
@@ -131,7 +132,7 @@ export async function fakeIssuer({ clientId, clientSecret, redirectUris }) {
 // the headers it came with, so a check can see exactly what the app sent.
 export async function fakeAts({ issuer, apiKey = "" }) {
   const ats = {
-    calls: [], status: null, rejected: new Set(), stored: [],
+    calls: [], status: null, wait: 42, rejected: new Set(), stored: [],
     answer: (query, variables) => (query.includes("createUploadUrl")
       ? { data: { createUploadUrl: { key: `uploads/${variables.input.filename}`, uploadUrl: `${ats.url}/storage/${encodeURIComponent(variables.input.filename)}?signed=1` } } }
       : { data: { viewer: { workspace: { name: "Pretend Workspace" } } } }),
@@ -146,6 +147,8 @@ export async function fakeAts({ issuer, apiKey = "" }) {
     const { query, variables } = JSON.parse((await bodyOf(req)) || "{}");
     const [, token] = /^Bearer (.+)$/.exec(req.headers.authorization || "") || [];
     ats.calls.push({ token, apiKey: req.headers["x-api-key"], query, variables });
+    // Over its limit, Kith ATS answers like this: how long to wait in `Retry-After`, and a body that is not GraphQL's.
+    if (ats.status === 429) { res.writeHead(429, { "content-type": "application/json", "retry-after": String(ats.wait) }); return res.end(JSON.stringify({ error: `Too many requests. Try again in ${ats.wait} seconds.`, code: "RATE_LIMITED" })); }
     if (ats.status) return json(res, ats.status, { error: `Forced ${ats.status}` });
     const known = token ? issuer?.accessTokens.has(token) && !ats.rejected.has(token) : !!apiKey && req.headers["x-api-key"] === apiKey;
     if (!known) return json(res, 401, { error: "Invalid API key" });
@@ -211,7 +214,7 @@ async function call(app, jar, path, { method = "GET", body, headers = {}, origin
   const text = await response.text();
   let data = null;
   try { data = JSON.parse(text); } catch { /* a redirect or a page */ }
-  return { status: response.status, location: response.headers.get("location"), data, text, code: data?.errors?.[0]?.extensions?.code };
+  return { status: response.status, location: response.headers.get("location"), wait: response.headers.get("retry-after"), data, text, code: data?.errors?.[0]?.extensions?.code };
 }
 const gql = (app, jar, query = "{ viewer { workspace { name } } }", options) => call(app, jar, "/api/graphql", { method: "POST", body: { query }, ...options });
 
@@ -373,6 +376,12 @@ async function run() {
     ats.status = 403;
     const outsider = await gql(app, expiring);
     check("an upstream 403 surfaces as 403 APP_NOT_A_MEMBER", outsider.status === 403 && outsider.code === "APP_NOT_A_MEMBER", `${outsider.status} ${outsider.code}`);
+    check("and the person stays signed in", (await call(app, expiring, "/api/session")).data.signedIn === true);
+    ats.status = 429;
+    const count429 = ats.calls.length;
+    const held = await gql(app, expiring);
+    check("an upstream 429 reaches the page as 429 APP_SLOW_DOWN, with how long Kith ATS said to wait", held.status === 429 && held.code === "APP_SLOW_DOWN" && held.wait === "42", `${held.status} ${held.code} ${held.wait}`);
+    check("and this server asked Kith ATS once: the page is the one that waits and asks again", ats.calls.length === count429 + 1, `${ats.calls.length - count429} calls`);
     check("and the person stays signed in", (await call(app, expiring, "/api/session")).data.signedIn === true);
     ats.status = 401;
     const count401 = refreshes().length;

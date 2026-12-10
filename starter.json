@@ -1,4 +1,4 @@
 {
   "about": "The release of the Kith ATS starter this app is up to date with. The app compares it with the starter's releases.json and says when a newer one is out. After bringing a release in, set the version to it. See AGENTS.md, 'Starter updates'.",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

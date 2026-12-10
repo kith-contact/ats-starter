@@ -178,7 +178,8 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `config.mjs`, `config.d.mts` | Reads and checks `kith.config.json` for `server.mjs` and for the pages. A missing or broken file reads as the defaults. |
 | `src/config.ts` | The same config for a screen: `config`, and `hasModule()`. |
 | `src/upload.ts` | `uploadFile()`: a file to Kith ATS's storage, through `POST /api/upload`. See "Files" under Rules. |
-| `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. |
+| `src/api.ts` | `gql()` for one request, `allPages()` for a whole list, `useLoad()` for a screen's data, `ApiError`. Also the one gate every request goes through (`inTurn()`): see "Kith ATS's request limit" under Rules. |
+| `src/HeldBack.tsx` | The thin line under the header while Kith ATS has the app waiting, with how long is left. |
 | `src/stages.ts` | The eleven pipeline stages in their real order, with this app's words for each: an agency's and an in-house team's, picked by `mode` in `kith.config.json` (exported as `KIND`), then any word from its `stages`. |
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/CompanyLogo.tsx` | Recruit UI’s company logo for clients and jobs. Domain lookups use the `companyLogoLookup` setting. The menu renders the app’s stored brand in colour. |
@@ -333,6 +334,7 @@ node tools/check.mjs --new-job    # also opens a job with the New job form, then
 node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
 node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job and in the Rolodex, each screen's actions pressed once. Needs the build only.
 node tools/check.mjs --update     # the "a newer starter is out" notice, against pretend releases. Needs the build only.
+node tools/check.mjs --held       # Kith ATS saying "wait" (its request limit), against a pretend one: the screen waits, says so, and loads. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
 
@@ -466,6 +468,26 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
 - Yes and No are `decideJobCandidate`, not a stage. A move to a stage that
   contradicts a decision clears it.
 - Every list is paged, 200 rows at most: use `allPages()`.
+- **Kith ATS's request limit.** Signed in with Kith, each person may make a
+  set number of requests a minute through an app (about two a second, kept
+  up), and the app a larger number for everyone together. Past that Kith ATS
+  runs nothing and answers 429 with how long to wait.
+  `server.mjs` passes that to the page (429 `APP_SLOW_DOWN`, with
+  `retry-after`), and `inTurn()` in `src/api.ts` deals with it for every
+  request at once: six are out at a time, and when one is told to wait they
+  all hold until then and it is sent again, for up to two minutes. So:
+  - send every request through `gql()`, `post()` or `uploadFile()`. A `fetch`
+    of your own to `/api/graphql` or `/api/upload` skips the gate;
+  - never write a retry or a wait of your own around a request, and never
+    wait in `server.mjs`: a host ends a request that is held open;
+  - a screen that reads thousands of rows takes minutes at 200 rows a
+    request, and holds up every other screen the person opens meanwhile. Ask
+    for less: filter in the query (`filter:`), ask only for the fields the
+    screen shows, and read the rest when the person asks for it, not on
+    opening the screen;
+  - a `RATE_LIMITED` among a request's `errors` is a different thing: a limit
+    that is part of the product, such as searches in an hour. Say what it
+    says; it is not sent again.
 - `createJob` accepts a title, optional client and initial brief fields in one request. Use `editJobBrief` for revisions to an existing job.
 - `addCandidates` does not add someone twice: the same LinkedIn profile or email
   returns the record it has, with `wasCreated` false.
