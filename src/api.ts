@@ -13,15 +13,79 @@ export class ApiError extends Error {
   }
 }
 
+// ─── One gate for every request ─────────────────────────────────────────────
+// Kith ATS allows each person, and each app, so many requests a minute. Past
+// that it runs nothing and says how long to wait, which this app's server
+// passes on (429 APP_SLOW_DOWN, with `retry-after`). Every request the pages
+// make that reaches Kith ATS comes through `inTurn`, so the limit is met here,
+// once, for all of them:
+//   · a few requests are out at a time, and the rest wait their turn
+//   · when one is told to wait, every request holds until then, and that one
+//     is sent again. Nothing ran for it, so that is safe for a write too.
+// A screen that reads a long list a page at a time then takes longer; it does
+// not fail. `useHeldBack` says when the app is waiting (the line in App.tsx).
+// Never send a request to Kith ATS around this, and never retry one elsewhere.
+const AT_ONCE = 6;
+/** How long one request keeps being sent again before it gives up and says so. */
+const LONGEST_WAIT = 120_000;
+let out = 0;
+const turns: (() => void)[] = [];
+let heldUntil = 0;
+const watching = new Set<() => void>();
+const pause = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+
+/**
+ * Sends a request to this app's server when its turn comes, and again each
+ * time Kith ATS says to wait. Answers the response with its JSON (null when
+ * it has none). `send` is called once a try, so it must build the request
+ * afresh each time.
+ */
+export async function inTurn(send: () => Promise<Response>): Promise<{ response: Response; answer: any }> {
+  if (out < AT_ONCE) out++;
+  else await new Promise<void>(go => turns.push(go)); // the one that finishes hands its place on
+  try {
+    for (const from = Date.now(); ; ) {
+      while (heldUntil > Date.now()) await pause(heldUntil - Date.now());
+      let response: Response;
+      try {
+        response = await send();
+      } catch {
+        throw new ApiError("Could not reach the app. Check your connection and try again.");
+      }
+      const answer = await response.json().catch(() => null);
+      if (response.status !== 429 || answer?.errors?.[0]?.extensions?.code !== "APP_SLOW_DOWN" || Date.now() - from > LONGEST_WAIT) return { response, answer };
+      // A moment more than asked, so the request is not back a hair too soon.
+      heldUntil = Math.max(heldUntil, Date.now() + (Number(response.headers.get("retry-after")) || 5) * 1000 + 250);
+      for (const tell of watching) tell();
+    }
+  } finally {
+    const next = turns.shift();
+    if (next) next();
+    else out--;
+  }
+}
+
+/** How many seconds until the app carries on, while Kith ATS has it waiting. 0 the rest of the time. */
+export function useHeldBack() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      clearTimeout(timer);
+      const left = Math.max(0, Math.ceil((heldUntil - Date.now()) / 1000));
+      setSeconds(left);
+      if (left) timer = setTimeout(look, 1000);
+    };
+    watching.add(look);
+    look();
+    return () => { watching.delete(look); clearTimeout(timer); };
+  }, []);
+  return seconds;
+}
+
 /** POSTs JSON to this app's server and returns the answer, or throws an ApiError in plain words. */
 export async function post<T>(path: string, body: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  } catch {
-    throw new ApiError("Could not reach the app. Check your connection and try again.");
-  }
-  const answer = await response.json().catch(() => null);
+  const { response, answer } = await inTurn(() => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
   const error = answer?.errors?.[0];
   if (error) {
     const code: string | undefined = error.extensions?.code;

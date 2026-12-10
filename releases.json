@@ -2,6 +2,15 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.0.1",
+      "date": "2026-12-10",
+      "title": "A busy screen waits instead of failing",
+      "changes": [
+        "Kith ATS allows each person so many requests a minute. A screen that passed that showed \"The app did not answer\". Now it waits, and carries on by itself.",
+        "A thin line under the header says the app is waiting, and for how long."
+      ]
+    },
+    {
       "version": "1.0.0",
       "date": "2026-12-09",
       "title": "The app says when the starter has moved on",

@@ -461,8 +461,20 @@ async function kith(query, variables, who = { "x-api-key": API_KEY }) {
   });
   let body = null;
   try { body = await response.json(); } catch { /* not JSON: handled by the caller */ }
-  return { status: response.status, body };
+  // How long Kith ATS says to wait, when it says (with a 429). Five seconds when it gives no number, two minutes at most.
+  const seconds = Number(response.headers.get("retry-after"));
+  return { status: response.status, body, wait: seconds >= 1 ? Math.min(Math.ceil(seconds), 120) : 5 };
 }
+
+/**
+ * Kith ATS allows each person, and each app, so many requests a minute. Past
+ * that it runs nothing and answers 429 with how long to wait. The page is
+ * told the same way, with `retry-after`, and its one request function
+ * (`post` in src/api.ts) holds every request until then and sends this one
+ * again. Waiting here instead would hold a server open for up to a minute.
+ */
+const slowDown = (res, answer, headers = {}) =>
+  fail(res, 429, "APP_SLOW_DOWN", "This app has asked Kith ATS for a lot in the last minute, and is being held back. Wait a minute and try again.", { ...headers, "retry-after": String(answer.wait) });
 
 async function graphql(req, res) {
   const session = OAUTH ? sessionOf(req) : null;
@@ -476,6 +488,7 @@ async function graphql(req, res) {
   if (answer.status === 401 || answer.status === 403) {
     return fail(res, 502, "APP_KEY_REFUSED", "Kith ATS did not accept this app's key. It may have been deleted: make a new one and set KITH_ATS_API_KEY again.");
   }
+  if (answer.status === 429) return slowDown(res, answer);
   if (!answer.body) return fail(res, 502, "APP_UPSTREAM", `Kith ATS answered ${answer.status} with something this app could not read.`);
   send(res, answer.status, answer.body);
 }
@@ -503,6 +516,7 @@ async function graphqlAs(session, req, res, query, variables) {
     }
     // Signed in with Kith, but not a member of the workspace this app is for. The session is kept: an invite fixes it.
     if (answer.status === 403) return fail(res, 403, "APP_NOT_A_MEMBER", "You're signed in, but you're not in this workspace. Ask an admin to invite you.", headers());
+    if (answer.status === 429) return slowDown(res, answer, headers());
     if (!answer.body) return fail(res, 502, "APP_UPSTREAM", `Kith ATS answered ${answer.status} with something this app could not read.`, headers());
     send(res, answer.status, answer.body, headers());
   } catch (error) {
@@ -575,6 +589,7 @@ async function upload(req, res) {
   const answer = await kith(CREATE_UPLOAD_URL, { input: { purpose, filename, mimeType, ...(ownerId ? { ownerId } : {}) } }, OAUTH ? { authorization: `Bearer ${session.at}` } : undefined);
   if (answer.status === 401) return OAUTH ? fail(res, 401, "APP_SIGNED_OUT", "You have been signed out. Sign in again.", { "set-cookie": unset(req, SESSION) }) : fail(res, 502, "APP_KEY_REFUSED", "Kith ATS did not accept this app's key.");
   if (answer.status === 403) return fail(res, 403, OAUTH ? "APP_NOT_A_MEMBER" : "APP_KEY_REFUSED", OAUTH ? "You're signed in, but you're not in this workspace. Ask an admin to invite you." : "Kith ATS did not accept this app's key.", headers());
+  if (answer.status === 429) return slowDown(res, answer, headers());
   const made = answer.body?.data?.createUploadUrl;
   if (!made?.key || !trusted(made.uploadUrl)) {
     const refusal = answer.body?.errors?.[0];
