@@ -9,6 +9,7 @@
 //   node tools/check.mjs --sourcing   (the "Connect Kith Sourcing" prompt alone, against a pretend Kith ATS: needs only `pnpm build`)
 //   node tools/check.mjs --people     (every screen against a pretend Kith ATS with people on a job: needs only `pnpm build`)
 //   node tools/check.mjs --update     (the "a newer starter is out" notice alone, against pretend releases: needs only `pnpm build`)
+//   node tools/check.mjs --apps       (the way between Kith's apps, signed in with a pretend Kith: needs only `pnpm build`)
 //   node tools/check.mjs --held       (Kith ATS saying "wait", against a pretend one: the screen waits, says so, and loads. Needs only `pnpm build`)
 //
 // `--move` and `--new-job` change real records, each read back from the API.
@@ -37,7 +38,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../config.mjs";
-import { fakeAts, startApp } from "./auth-check.mjs";
+import { fakeAts, fakeIssuer, freePort, startApp } from "./auth-check.mjs";
 import { launch } from "./browser.mjs";
 import { pretendWorkspace } from "./pretend.mjs";
 
@@ -62,6 +63,7 @@ const SCREENS = [
   { name: "job-audit", path: ({ job }) => `/jobs/${job.id}/audit`, ready: "[data-slot=candidate-filter-chips]" },
   { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
   { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
+  { name: "activity", path: "/activity", ready: "[data-slot=candidate-activity-period], [data-slot=empty-state]", also: activity },
   { name: "rules", path: "/rules", ready: "[data-slot=empty-state], [role=tablist]", also: rules },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
   // Clients (src/pages/clients/): for an agency with the "clients" module; the pitch screens need "gtm" too (kith.config.json).
@@ -109,6 +111,35 @@ async function rules({ page, shot, world }) {
 }
 
 // Placements (src/pages/placements/). With `--people` it opens the placement with no terms yet, fills some in and saves.
+// Activity (src/pages/activity/). With `--people`: a call is logged with someone found by name, reaches Kith ATS once, shows, and is taken back.
+async function activity({ page, shot, phone, world }) {
+  if (!world) return;
+  await page.click("Log activity", "button");
+  if (phone) { // a phone only looks at the form, which is a sheet there
+    await page.waitFor(`document.querySelector("#log-find")`);
+    await shot("activity-log", { full: false });
+    await page.click("Cancel", "button");
+    return;
+  }
+  await page.type("#log-find", "Aisha");
+  await page.waitFor(`document.querySelector("#log-person option[value=person_c_6]")`);
+  await page.select("#log-person", "person_c_6");
+  await page.type("#log-body", "Talked about Q1.");
+  await shot("activity-log", { full: false });
+  await page.click("Log it", "button[type=submit]");
+  const input = await sentBy(page, world, "LogTouch");
+  if (input.personId !== "person_c_6" || input.channel !== "CALL" || input.direction !== "OUTGOING" || input.body !== "Talked about Q1." || input.authorId !== "user_1" || !input.externalSource || !input.externalId)
+    throw new Error(`Logging a call sent Kith ATS ${JSON.stringify(input)}.`);
+  await page.waitForText("Call to Aisha Bello");
+  if (world.touches.filter(touch => touch.person.id === "person_c_6").length !== 1) throw new Error("The call was logged more than once.");
+  await shot("activity-logged", { full: false });
+  await page.click("", "[data-slot=record-activity-undo] button, button[data-slot=record-activity-undo]");
+  await sentBy(page, world, "UndoTouch");
+  await page.waitFor(`!document.body.innerText.includes("Call to Aisha Bello")`);
+  if (world.touches.some(touch => touch.person.id === "person_c_6")) throw new Error("Undo left the call in Kith ATS.");
+  console.log("logged a call with someone found by name, it showed in Activity, and Undo took it back");
+}
+
 async function placements({ page, shot, phone, world }) {
   if (!world || phone) return;
   await page.click("Callum Reyes's placement", "[aria-label$=placement]");
@@ -343,7 +374,7 @@ async function boardAndPerson({ page, shot, phone }) {
   await page.click("", "[data-slot=candidate-pipeline-card]");
   await page.waitFor(`document.querySelectorAll("[role=dialog] [role=tab]").length && document.querySelector("[role=dialog] [data-slot=candidate-pipeline-list]")`); // the person, read
   await shot("person", { full: false });
-  for (const tab of ["Suggested roles", "Signals", "Career", "Contact", "Outreach", "Calls", "Audit"]) { // the person's other tabs
+  for (const tab of ["Suggested roles", "Signals", "Career", "Contact", "Activity", "Outreach", "Calls", "Audit"]) { // the person's other tabs
     await page.click(tab, "[role=dialog] [role=tab]");
     await page.sleep(700); // the tab's own read
     await shot(`person-${tab.toLowerCase().replace(" ", "-")}`, { full: false });
@@ -362,6 +393,32 @@ async function personTabs({ page, shot, job }, world) {
   await tab("Signals");
   await page.waitForText("People often start to look around");
   await shot("person-rich-signals", { full: false });
+  // Activity: what a connection brought in has no Undo; a call logged with one press reaches Kith ATS as theirs, about this job, and is taken back.
+  await tab("Activity");
+  await page.waitForText("Email from them");
+  if (await page.evaluate(`document.querySelectorAll("[role=dialog] [data-slot=record-activity-undo]").length`)) throw new Error("A message this app did not log offers Undo.");
+  await page.click("Called", "[role=dialog] button");
+  const logged = await sentBy(page, world, "LogTouch");
+  if (logged.candidateId !== "c_3" || logged.personId || logged.jobId !== job.id || logged.channel !== "CALL" || logged.direction !== "OUTGOING" || logged.authorId !== "user_1" || !logged.externalSource || !logged.externalId)
+    throw new Error(`"Called" sent Kith ATS ${JSON.stringify(logged)}.`);
+  await page.waitForText("Call to them");
+  await shot("person-rich-activity", { full: false });
+  await page.click("", "[role=dialog] [data-slot=record-activity-undo] button, [role=dialog] button[data-slot=record-activity-undo]");
+  await sentBy(page, world, "UndoTouch");
+  await page.waitFor(`!document.querySelector("[role=dialog]").innerText.includes("Call to them")`);
+  if (world.touches.some(touch => touch.person.id === "person_c_3" && touch.channel === "CALL")) throw new Error("Undo left the call in Kith ATS.");
+  // "They replied" opens the form on a LinkedIn message from them, with nobody to find.
+  await page.click("They replied", "[role=dialog] button");
+  await page.waitFor(`document.querySelector("#log-body") && !document.querySelector("#log-find")`);
+  await page.type("#log-body", "Thanks, send me the brief.");
+  await shot("person-rich-reply", { full: false });
+  await page.click("Log it", "button[type=submit]");
+  const reply = await sentBy(page, world, "LogTouch");
+  if (reply.candidateId !== "c_3" || reply.channel !== "LINKEDIN" || reply.direction !== "INCOMING" || reply.body !== "Thanks, send me the brief." || reply.jobId !== job.id) throw new Error(`"They replied" sent Kith ATS ${JSON.stringify(reply)}.`);
+  await page.waitForText("LinkedIn message from them");
+  await page.click("", "[role=dialog] [data-slot=record-activity-undo] button");
+  await sentBy(page, world, "UndoTouch");
+  await page.waitFor(`!document.body.innerText.includes("LinkedIn message from them")`);
   await tab("Outreach");
   await page.click("Draft", "[role=dialog] button");
   await sentBy(page, world, "DraftOutreach");
@@ -381,7 +438,7 @@ async function personTabs({ page, shot, job }, world) {
     const shared = await sentBy(page, world, "CreateShare");
     if (shared.candidateId !== "c_3" || shared.jobId !== job.id || shared.isAnonymised !== false) throw new Error(`The profile link was not made as chosen: ${JSON.stringify(shared)}.`);
   }
-  console.log("opened each of a person's tabs, drafted outreach and made a profile link, and the pretend Kith ATS agrees");
+  console.log("opened each of a person's tabs, logged a call and took it back, drafted outreach and made a profile link, and the pretend Kith ATS agrees");
 }
 
 // `--people` only: the job's own actions (rename, a must-have added to the brief) and two people ruled out together.
@@ -861,6 +918,60 @@ async function heldBack() {
   await ats.close();
 }
 
+// `--apps` tries the way between Kith's apps (src/KithApps.tsx): the app's name at the top of the menu. It is there
+// only when people sign in with Kith, which no other part of this check can do, so this starts its own copy of the
+// built app against a pretend sign-in service and a pretend Kith ATS (the ones `pnpm check:auth` uses), signs in
+// through the browser, opens the menu and reads where each app's link goes. Then, with a key and no password, it
+// checks the name is not a menu. It needs no account and changes nothing real.
+async function kithApps() {
+  const SWITCH = `button[aria-label$="Switch app"]`;
+  const ITEM = "[data-slot=product-switcher-item]";
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
+  const client = { KITH_OAUTH_CLIENT_ID: "client_check", KITH_OAUTH_CLIENT_SECRET: "secret_check" };
+  const issuer = await fakeIssuer({ clientId: client.KITH_OAUTH_CLIENT_ID, clientSecret: client.KITH_OAUTH_CLIENT_SECRET, redirectUris: [`${url}/api/auth/callback`] });
+  const ats = await fakeAts({ issuer, apiKey: "pretend_key" });
+  ats.answer = pretendWorkspace().answer;
+  const quiet = { KITH_ATS_ENDPOINT: ats.endpoint, STARTER_RELEASES_URL: "http://127.0.0.1:9/none.json" };
+  const app = await startApp({ ...quiet, ...client, PORT: port, APP_URL: url, KITH_OAUTH_ISSUER: issuer.url, SESSION_SECRET: "a pretend secret that is long enough: 0123456789abcdef" });
+  const keyed = await startApp({ ...quiet, KITH_ATS_API_KEY: "pretend_key", ALLOW_NO_PASSWORD: "1" });
+  // Kith's order, with this app last, set apart and ticked. Each link goes where the server says and nowhere else.
+  const expected = [["Launchpad", "https://deploy.kith.contact/", null], ["Kith Sourcing", "https://www.kith.contact/app", null], ["Kith ATS", `${new URL(ats.endpoint).origin}/`, null], ["Your ATS", `${url}/`, "page"]];
+  for (const size of SIZES) {
+    const page = await launch(size);
+    const shot = shooter(page, size, "apps-");
+    try {
+      await page.goto(app.url + "/");
+      await page.click("", KITH_LINK); // to the pretend sign-in service, which signs its person in at once, and back
+      await page.waitFor(`document.querySelector("${FRAME}")`);
+      if (size.mobile) await page.click("", "header button"); // the menu is a sheet on a phone
+      await page.waitFor(`document.querySelector(${JSON.stringify(SWITCH)})`);
+      await shot("menu", { full: false }); // the name, now a button
+      await page.click("", SWITCH);
+      await page.waitFor(`document.querySelectorAll("${ITEM}").length`);
+      await page.sleep(500);
+      const items = JSON.parse(await page.evaluate(`JSON.stringify([...document.querySelectorAll("${ITEM}")].map(item => { const link = item.closest("a") ?? item.querySelector("a"); return [link.innerText.split("\\n")[0].trim(), link.href, link.getAttribute("aria-current")]; }))`));
+      if (JSON.stringify(items) !== JSON.stringify(expected)) throw new Error(`The way between Kith's apps should offer ${JSON.stringify(expected)}, not ${JSON.stringify(items)}.`);
+      await shot("open", { full: false });
+      await page.click("Close", "[data-slot=product-switcher-bar] button");
+      await page.waitFor(`!document.querySelector("${ITEM}")`);
+      // With a key and a password there may be no Kith account behind the desk: the name is only a name.
+      await page.goto(keyed.url + "/");
+      await page.waitFor(`document.querySelector("${FRAME}")`);
+      if (size.mobile) await page.click("", "header button");
+      await page.sleep(500);
+      if (await page.evaluate(`Boolean(document.querySelector(${JSON.stringify(SWITCH)}))`)) throw new Error("An app that signs in with a key and a password offers the way between Kith's apps.");
+    } catch (error) {
+      failures.push(`apps, ${size.name}: ${error.message}`);
+    } finally {
+      for (const problem of new Set(page.problems)) failures.push(`apps, ${size.name}: the page reported ${problem}`);
+      await page.close();
+    }
+  }
+  await Promise.all([app.stop(), keyed.stop(), ats.close(), issuer.close()]);
+  if (!failures.length) console.log("signed in with a pretend Kith, opened the way between Kith's apps, and each link goes where the server says");
+}
+
 // `--people` starts its own copy of the built app against a pretend Kith ATS with people in it, and checks that instead of the running app.
 let pretend = null;
 if (process.argv.includes("--people")) {
@@ -877,6 +988,7 @@ if (process.argv.includes("--people")) {
 if (process.argv.includes("--sourcing")) await kithSourcing();
 else if (process.argv.includes("--update")) await starterUpdate();
 else if (process.argv.includes("--held")) await heldBack();
+else if (process.argv.includes("--apps")) await kithApps();
 else for (const size of SIZES) {
   const page = await launch(size);
   const shot = shooter(page, size);

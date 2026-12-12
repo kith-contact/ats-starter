@@ -4,6 +4,7 @@
 //   Detail        why they are on this job, the decision and grade, notes, tags and every job they are on   person/DetailTab.tsx
 //   Career        documents, where they have worked, and the facts on record                                person/CareerTab.tsx
 //   Contact       who owns them and knows them, how to reach them, and how they have been contacted         person/ContactTab.tsx
+//   Activity      the calls, messages and meetings logged with them, and a press to log one                 person/ActivityTab.tsx
 //   Suggested roles, Signals, Outreach, Calls, Audit   one file each in person/
 //   the foot      Yes and No, while nobody has decided on them for this job; after that, the stage
 //
@@ -32,6 +33,7 @@ import { decidePlace, loadProfile, movePlace, setArchived, setAvailability, type
 import { DecisionButtons } from "./Decide";
 import { Favourite } from "./Favourite";
 import { LinkedIn } from "./LinkedIn";
+import { ActivityTab } from "./person/ActivityTab";
 import { CareerTab } from "./person/CareerTab";
 import { ContactTab } from "./person/ContactTab";
 import { AuditTab } from "./person/AuditTab";
@@ -44,7 +46,7 @@ import { ShareDialog } from "./ShareDialog";
 
 const TABS = [
   { value: "detail", label: "Detail" }, { value: "roles", label: "Suggested roles" }, { value: "signals", label: "Signals" }, { value: "career", label: "Career" },
-  { value: "contact", label: "Contact" }, { value: "outreach", label: "Outreach" }, { value: "calls", label: "Calls" }, { value: "audit", label: "Audit" },
+  { value: "contact", label: "Contact" }, { value: "activity", label: "Activity" }, { value: "outreach", label: "Outreach" }, { value: "calls", label: "Calls" }, { value: "audit", label: "Audit" },
 ] as const;
 
 /** Runs a change, reads the person again and tells the job screen. On failure it says why at the top of the dialog and rejects. */
@@ -176,6 +178,7 @@ export function PersonDialog({ candidate, job, onChanged, onClose }: PersonDialo
         : tab === "signals" ? <SignalsTab {...tabProps} />
         : tab === "career" ? <CareerTab {...tabProps} />
         : tab === "contact" ? <ContactTab {...tabProps} />
+        : tab === "activity" ? <ActivityTab {...tabProps} />
         : tab === "outreach" ? <OutreachTab {...tabProps} />
         : tab === "calls" ? <CallsTab {...tabProps} onOpenRoles={() => setTab("roles")} />
         : <AuditTab {...tabProps} />}

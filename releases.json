@@ -2,6 +2,20 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.1.0",
+      "date": "2026-12-12",
+      "title": "Activity: every call, message and meeting in one place",
+      "changes": [
+        "A new Activity screen lists every call, message and meeting logged with anyone, by day, with counts for the week.",
+        "\"Log activity\" records one with a person you find by name. It keeps a record and sends nothing.",
+        "A person has an Activity tab: what has been logged with them, and one press to log a LinkedIn message, an email or a call you have just made.",
+        "Anything you logged by hand has an Undo under it.",
+        "Signed in with Kith, the app's name at the top of the menu opens the way to Kith's other apps (Launchpad, Kith Sourcing, Kith ATS), so you can jump back as easily as you jumped in.",
+        "The menu can hold an Agents group, for screens that show what an agent has left for you.",
+        "The practice workspace the checks use now turns down what Kith ATS turns down, so a screen that cannot work when live fails its check first."
+      ]
+    },
+    {
       "version": "1.0.1",
       "date": "2026-12-10",
       "title": "A busy screen waits instead of failing",
