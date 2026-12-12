@@ -252,6 +252,7 @@ own computer), and do not set `APP_PASSWORD`, which is ignored in this mode:
 | `SESSION_SECRET` | 32 or more random characters, yours alone. It encrypts each person's sign-in cookie. Changing it signs everyone out. `openssl rand -base64 48` makes one. |
 | `APP_URL` | The app's public address, such as `https://your-app.example`. People are sent back to `<APP_URL>/api/auth/callback` after signing in, so it must match the redirect address of your client exactly. On your own computer you can leave it out. |
 | `KITH_SOURCING_URL` | Optional. Where "Start a search with Kith Sourcing" opens. Left out, it is Kith's own app, `https://www.kith.contact/app`. |
+| `KITH_LAUNCHPAD_URL` | Optional. Where "Launchpad" goes in the menu between Kith's apps, behind the app's name. Left out, it is Kith's own, `https://deploy.kith.contact/`. |
 | `KITH_ATS_AUDIENCE` | Optional. Which API the sign-in is for. Left out, it is the address of `KITH_ATS_ENDPOINT` without the path. |
 
 The app will not start with one of the first four missing, and says which.

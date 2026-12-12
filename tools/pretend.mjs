@@ -8,13 +8,33 @@
 // misspelt. Check a new request against the published schema, or a test
 // workspace, as well.
 //
-// Add a request of yours to `answer` at the bottom, under its name.
+// Add a request of yours to `answer` at the bottom, under its name. A request
+// that names a call in `REFUSED` is turned down as Kith ATS turns it down, so
+// a screen built on one fails here too, before a recruiter finds out.
 
 const DAY = 86400000;
 const ago = days => new Date(Date.now() - days * DAY).toISOString();
 const list = rows => ({ edges: rows.map(node => ({ node })), totalCount: rows.length, pageInfo: { hasNextPage: false, endCursor: null } });
 /** A picture that needs no network: a banner or a face made of two colours. */
 const picture = (a, b, text = "") => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="200"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><text x="50%" y="55%" font-family="sans-serif" font-size="80" fill="white" text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`)}`;
+
+// What Kith ATS refuses an app signed in with Kith, whatever the person may do
+// in Kith ATS itself: keys and tokens, connecting another service, webhooks,
+// agents and billing, workspace settings, the context library, and work that
+// costs money or runs in bulk. Copied from Kith ATS on 9 December 2026. Kith
+// ATS goes further and refuses every mutation it has not allowed by name, so a
+// call missing from here may still be refused: try a new one on a test workspace.
+const REFUSED = new Set(`createApiKey deleteApiKey approveCliLogin createRealtimeToken startDictationSession
+  startCandidateReviewSession captureCandidateReviewTurn submitCandidateReviewTurn endCandidateReviewSession
+  connectCallNotes disconnectCallNotes syncCallNotes startKithConnection completeKithConnection disconnectKith checkKithConnection
+  importKithSearches startKithSearches resolveJobBriefConflicts
+  createEventDestination createDemoEventDestination updateEventDestination pauseEventDestination resumeEventDestination deleteEventDestination retryEventDelivery sendTestEvent
+  addDefaultAgents hireAgent runAgent terminateAgent deleteAgent setCatalogAgentEnabled openAgentBillingPeriods
+  setCallVisibility updateWorkspaceBrand captureRecruiterFramework updateRecruiterFramework
+  addContextSource retryContextSource approveContextEntry archiveContextEntry updateContextEntry startContextSourcingRun replayContextSourcingRun
+  sourceCandidate enrichCandidate retryPitchPageSourcing`.split(/\s+/));
+/** The first refused call a mutation names, if any. Not a parser: it looks for the name as a word. */
+const refusedCall = query => (/^\s*mutation\b/.test(query) ? query.match(/\b[a-zA-Z]+\b/g)?.find(word => REFUSED.has(word)) : undefined);
 
 const ORDER = ["SOURCED", "LONGLIST", "CONTACTED", "REPLIED", "SCREENED", "SHORTLISTED", "INTERVIEWING", "OFFERED", "HIRED", "REJECTED", "DECLINED"];
 const ME = { id: "user_1", name: "Sam Carter" };
@@ -114,6 +134,17 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     hasJob: withPeople,
     people: withPeople ? people() : [],
     contacts: withPeople ? contacts() : [], // in the Rolodex, on no job
+    // What has been logged with people (Activity, and a person's Activity tab). One a member logged, one a connection brought in with nobody's name on it,
+    // one from a teammate with a lot said and a very long name, a meeting, and a reply.
+    touches: withPeople ? [
+      { id: "t_1", channel: "CALL", direction: "OUTGOING", occurredAt: ago(0.1), body: "Talked through the role. Wants to see the comp plan before a second call.", author: ME, authorName: null, person: { id: "person_c_1", name: "Priya Raman" }, company: { name: "Harbour & Vale" }, job: { id: job.id, title: job.title } },
+      { id: "t_2", channel: "EMAIL", direction: "INCOMING", occurredAt: ago(0.2), body: "Thanks, Thursday after 3 works.", author: null, authorName: null, person: { id: "person_c_2", name: "Tom Okafor" }, company: null, job: null },
+      { id: "t_3", channel: "LINKEDIN", direction: "OUTGOING", occurredAt: ago(1), body: "Hello Maximilian, I run a search for an enterprise sales lead at a logistics software company in London and your time at Kühne made me think of you. ".repeat(3).trim(), author: TEAM[1], authorName: null, person: { id: "person_c_4", name: "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III" }, company: { name: "Internationale Speditions- und Logistikgesellschaft mbH" }, job: { id: job.id, title: job.title } },
+      { id: "t_4", channel: "MEETING", direction: "OUTGOING", occurredAt: ago(2), body: null, author: null, authorName: "Fathom", person: { id: "person_c_20", name: "Maya Chen" }, company: { name: "Northwind" }, job: null },
+      { id: "t_5", channel: "WHATSAPP", direction: "INCOMING", occurredAt: ago(3), body: "Can we move it to Friday?", author: null, authorName: null, person: { id: "person_c_1", name: "Priya Raman" }, company: null, job: null },
+      // The rich person (c_3): something in the person view's Activity tab, brought in by a connection, so with no Undo.
+      { id: "t_6", channel: "EMAIL", direction: "INCOMING", occurredAt: ago(5), body: "Happy to talk. I am free most mornings next week.", author: null, authorName: null, person: { id: "person_c_3", name: "Alexandra Whitfield-Montgomery" }, company: null, job: null, externalSource: "gmail" },
+    ] : [],
     signals: withPeople ? signals() : [],
     companies: withPeople ? companies() : [],
     clientContacts: withPeople ? clientContacts() : [],
@@ -237,6 +268,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     CallPeople: ({ search }) => ({ candidates: list(everyone().filter(c => c.name.toLowerCase().includes(search.toLowerCase()))) }),
     JobCallSuggestions: () => ({ job: { id: job.id, callSuggestions: list(world.callSuggestions) } }),
     Rules: () => ({ viewer: { recruiterFramework: world.rules } }),
+    // Activity (src/pages/activity/): what was logged since a time, people by name, and who is signed in.
+    Activity: ({ from }) => ({ touches: list(world.touches.filter(touch => touch.occurredAt >= from)) }),
+    ActivityPeople: ({ search }) => ({ people: list(everyone().filter(c => c.name.toLowerCase().includes(search.toLowerCase())).map(c => ({ id: `person_${c.id}`, name: c.name, title: c.currentTitle, company: c.currentCompany ? { name: c.currentCompany } : null }))) }),
+    ActivityMe: () => ({ viewer: { user: ME } }),
+    // A person's Activity tab: what is logged with one candidate. Every pretend candidate has a person, `person_<their id>`.
+    PersonActivity: ({ id }) => { const touches = list(world.touches.filter(touch => touch.person.id === `person_${id}`)); return { candidate: { person: { touches }, touches } }; },
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
@@ -354,11 +391,26 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       Object.assign(p, terms, ownerId === undefined ? {} : { owner: TEAM.find(user => user.id === ownerId) ?? null }, { placementVersion: `pv${Number(p.placementVersion.slice(2)) + 1}` });
       return { updatePlacement: { jobCandidate: p } };
     },
+    // As Kith ATS does: the same `externalId` from the same `externalSource` is stored once for a person.
+    LogTouch: input => {
+      const personId = input.personId ?? `person_${input.candidateId}`; // named by their person, or as a candidate
+      const held = world.touches.find(touch => touch.person.id === personId && touch.externalSource === input.externalSource && touch.externalId === input.externalId);
+      if (held) return { recordTouch: { wasCreated: false, touch: { id: held.id } } };
+      const who = everyone().find(c => `person_${c.id}` === personId);
+      const touch = { id: `t_logged_${world.sent.length}`, channel: input.channel, direction: input.direction, occurredAt: input.occurredAt ?? ago(0), body: input.body ?? null, author: TEAM.find(user => user.id === input.authorId) ?? null, authorName: null,
+        person: { id: personId, name: who?.name ?? "Somebody" }, company: who?.currentCompany ? { name: who.currentCompany } : null, job: input.jobId ? { id: input.jobId, title: job.title } : null, externalSource: input.externalSource ?? null, externalId: input.externalId ?? null };
+      world.touches.push(touch);
+      return { recordTouch: { wasCreated: true, touch: { id: touch.id } } };
+    },
+    UndoTouch: input => { world.touches = world.touches.filter(touch => touch.id !== input.touchId); return { deleteTouch: { deletedTouchId: input.touchId } }; },
     SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
   };
 
   world.answer = (query, variables) => {
     const name = /^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1];
+    // Refused before anything runs, whatever the request is called and whether or not it has an answer below.
+    const refused = refusedCall(query);
+    if (refused) return { data: null, errors: [{ message: `${refused} can't be run by an app signed in with Kith. The person does it in Kith ATS. Nothing was run.`, path: [refused], extensions: { code: "FORBIDDEN" } }] };
     if (reads[name]) return { data: reads[name](variables ?? {}) };
     if (writes[name]) {
       world.sent.push({ name, input: variables?.input });

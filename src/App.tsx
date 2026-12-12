@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
+import { Activity, BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -26,6 +26,8 @@ import { TooltipProvider } from "@epicbagel/saas-kit/primitives/tooltip";
 import { gql, post, useLoad } from "./api";
 import { CompanyLogo } from "@recruiteros/recruit-ui/recruit/company-logo";
 import { config } from "./config";
+import { KithApps, type KithAddresses } from "./KithApps";
+import { ActivityPage } from "./pages/activity/Activity";
 import { CallsPage } from "./pages/calls/Calls";
 import { ClientPage } from "./pages/clients/Client";
 import { ClientsPage } from "./pages/clients/Clients";
@@ -44,7 +46,7 @@ import { StarterUpdate } from "./StarterUpdate";
  * Every screen and its address. One with a label and an icon is in the menu, lit for every address under its own.
  * `show: false` leaves a screen out altogether: the Clients screens are for an agency with the "clients" module (kith.config.json).
  */
-const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean; /** "tools" puts it in the menu's second group. */ group?: "tools" }[] = [
+const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: LucideIcon; show?: boolean; /** Which of the menu's groups it is in (`GROUPS`): the first when left out. */ group?: "agents" | "tools" }[] = [
   { path: "/jobs", page: JobsPage, label: "Jobs", icon: Briefcase },
   { path: "/jobs/:jobId/:tab?", page: JobPage }, // tab: review (when left out), calls, screen, present, placements, board, docs or audit
   { path: "/placements", page: PlacementsPage, label: "Placements", icon: Handshake },
@@ -52,14 +54,20 @@ const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: L
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
   { path: "/clients/pitches/:pitchId/edit", page: PitchEditPage, show: HAS_CLIENTS },
   { path: "/clients/:companyId/:tab?", page: ClientPage, show: HAS_CLIENTS }, // tab: overview (when left out), contacts, jobs or pitches
+  { path: "/activity", page: ActivityPage, label: "Activity", icon: Activity },
   { path: "/calls", page: CallsPage, label: "Calls", icon: PhoneCall, group: "tools" },
   { path: "/rules", page: RulesPage, label: "Rules", icon: BookOpenCheck, group: "tools" },
 ];
+/**
+ * The menu's groups, in order. A group with no screen in it is left out, so "Agents" appears with its first screen.
+ * Agents is for what an agent leaves for a person to read and answer: see "Agents" in AGENTS.md.
+ */
+const GROUPS = [{ id: undefined, label: "Recruitment" }, { id: "agents", label: "Agents" }, { id: "tools", label: "Tools" }] as const;
 const SCREENS = ALL_SCREENS.filter(screen => screen.show !== false);
 
 interface Person { name: string; email: string }
 /** What GET /api/session says. `user` is there only when someone has signed in with Kith. */
-interface Session { signedIn: boolean; mode: "oauth" | "key"; needsPassword: boolean; hasKey: boolean; user?: Person }
+interface Session extends KithAddresses { signedIn: boolean; mode: "oauth" | "key"; needsPassword: boolean; hasKey: boolean; user?: Person }
 
 const signOut = () => post("/api/logout", {}).catch(() => null);
 
@@ -108,7 +116,7 @@ export function App() {
     // Sign in with Kith: no key and no password. Each person signs in as themselves.
     if (!session.signedIn) return <SignInWithKith />;
     if (notMember) return <NotAMember person={session.user} onTryAgain={readSession} onSignedOut={readSession} />;
-    return <Frame person={session.user} canSignOut onSignedOut={readSession} />;
+    return <Frame person={session.user} kith={{ kithLaunchpad: session.kithLaunchpad, kithSourcing: session.kithSourcing, kithAts: session.kithAts }} canSignOut onSignedOut={readSession} />;
   }
   if (!session.hasKey || keyRefused) return <SetupPage refused={keyRefused} onCheckAgain={readSession} />;
   if (!session.signedIn) return <SignIn onSignedIn={readSession} />;
@@ -206,8 +214,11 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
 const WORKSPACE = `query Workspace { viewer { workspace { name } alertCounts { unmatchedCalls } } }`;
 
-/** `person` is who signed in with Kith. With a password there is nobody to name, and Sign out is in the menu. */
-function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
+/**
+ * `person` is who signed in with Kith. With a password there is nobody to name, and Sign out is in the menu.
+ * `kith` is where Kith's other apps are, for someone signed in with Kith: the menu's name becomes the way between them (src/KithApps.tsx).
+ */
+function Frame({ person, kith, canSignOut, onSignedOut }: { person?: Person; kith?: KithAddresses; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
   const workspace = useLoad(() => gql<{ viewer: { workspace: { name: string } | null; alertCounts: { unmatchedCalls: number } | null } }>(WORKSPACE), []);
   const name = workspace.data?.viewer.workspace?.name ?? config.brand.name;
@@ -220,7 +231,7 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
       <SignsInWithKith.Provider value={!!person}>
       <BuildInClaude>
       <AppLayout
-        sidebar={<Menu name={name} callsWaiting={workspace.data?.viewer.alertCounts?.unmatchedCalls ?? 0} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
+        sidebar={<Menu name={name} kith={kith} callsWaiting={workspace.data?.viewer.alertCounts?.unmatchedCalls ?? 0} person={person} canSignOut={canSignOut && !person} onSignedOut={onSignedOut} />}
         sidebarStorageKey="ats-sidebar"
         mobileBrand={<Stack direction="horizontal" gap="sm" align="center" minWidth="zero"><Text weight="semibold" truncate>{name}</Text><VanillaTag /></Stack>}
         breadcrumbs={<VanillaTag />}
@@ -247,63 +258,55 @@ function Frame({ person, canSignOut, onSignedOut }: { person?: Person; canSignOu
 }
 
 /** The menu: a column at the side on a desktop, which folds down to its icons, and a sheet behind the top-left button on a phone. */
-function Menu({ name, callsWaiting, person, canSignOut, onSignedOut }: { name: string; /** Calls waiting to be matched to someone: the number beside "Calls". */ callsWaiting: number; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
+function Menu({ name, kith, callsWaiting, person, canSignOut, onSignedOut }: { name: string; kith?: KithAddresses; /** Calls waiting to be matched to someone: the number beside "Calls". */ callsWaiting: number; person?: Person; canSignOut: boolean; onSignedOut: () => void }) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const startInClaude = useStartInClaude(); // the call-out while vanilla, the "Keep building" dialog after. Always in the menu.
   return (
     <Sidebar collapsible="icon" mobileLabel="Menu">
       <SidebarHeader border="bottom" minHeight="header" padding="wide" justify="center">
-        {/* The app's name and logo (kith.config.json's brand.logoUrl, or the name's initial). Folded, the logo alone. */}
+        {/* The app's name and logo (kith.config.json's brand.logoUrl, or the name's initial). Folded, the logo alone.
+            Signed in with Kith, the name is also the way to Kith's other apps and back (src/KithApps.tsx). */}
         <SidebarBrand
           expanded={
-            <Stack direction="horizontal" gap="sm" align="center" minWidth="zero">
-              <CompanyLogo name={name} logoUrl={config.brand.logoUrl} size="xs" monochrome={false} alt="" />
-              <Text weight="semibold" truncate>{name}</Text>
-            </Stack>
+            <KithApps name={name} addresses={kith}>
+              <Stack direction="horizontal" gap="sm" align="center" minWidth="zero">
+                <CompanyLogo name={name} logoUrl={config.brand.logoUrl} size="xs" monochrome={false} alt="" />
+                <Text weight="semibold" truncate>{name}</Text>
+              </Stack>
+            </KithApps>
           }
           collapsed={<CompanyLogo name={name} logoUrl={config.brand.logoUrl} size="xs" monochrome={false} alt="" />}
         />
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Recruitment</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {SCREENS.filter(screen => screen.label && !screen.group).map(screen => (
-                <SidebarMenuItem key={screen.path}>
-                  <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
-                    <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
-                      {screen.icon ? <Icon icon={screen.icon} size="lg" /> : null}
-                      <span>{screen.label}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup separated>
-          <SidebarGroupLabel>Tools</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {SCREENS.filter(screen => screen.label && screen.group === "tools").map(screen => (
-                <SidebarMenuItem key={screen.path}>
-                  <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
-                    <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
-                      {screen.icon ? <Icon icon={screen.icon} size="lg" /> : null}
-                      <span>{screen.label}</span>
-                    </NavLink>
-                  </SidebarMenuButton>
-                  {screen.path === "/calls" && callsWaiting ? <SidebarMenuBadge>{callsWaiting}</SidebarMenuBadge> : null}
-                </SidebarMenuItem>
-              ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { setOpenMobile(false); startInClaude(); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {GROUPS.map(({ id, label }) => ({ id, label, screens: SCREENS.filter(screen => screen.label && screen.group === id) }))
+          .filter(group => group.screens.length || group.id === "tools") // Tools always holds "Build with Claude Code"
+          .map(({ id, label, screens }, index) => (
+            <SidebarGroup key={label} separated={index > 0}>
+              <SidebarGroupLabel>{label}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {screens.map(screen => (
+                    <SidebarMenuItem key={screen.path}>
+                      <SidebarMenuButton asChild isActive={pathname.startsWith(screen.path)} tooltip={screen.label}>
+                        <NavLink to={screen.path} onClick={() => setOpenMobile(false)}>
+                          {screen.icon ? <Icon icon={screen.icon} size="lg" /> : null}
+                          <span>{screen.label}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                      {screen.path === "/calls" && callsWaiting ? <SidebarMenuBadge>{callsWaiting}</SidebarMenuBadge> : null}
+                    </SidebarMenuItem>
+                  ))}
+                  {id === "tools" ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton tooltip="Build with Claude Code" onClick={() => { setOpenMobile(false); startInClaude(); }}><Icon icon={Hammer} size="lg" /><span>Build with Claude Code</span></SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
       </SidebarContent>
       {/* The foot holds who is signed in (on a phone), Sign out (with a password) and the control that folds the menu (on a desktop). */}
       {!isMobile || person || canSignOut ? <SidebarSeparator /> : null}

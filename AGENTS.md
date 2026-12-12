@@ -184,6 +184,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/App.tsx` | The frame (a menu at the side that folds down to its icons, a sheet on a phone), the sign-in screen for each mode, "you're not in this workspace", and `SCREENS`, the list of screens. |
 | `src/CompanyLogo.tsx` | Recruit UI’s company logo for clients and jobs. Domain lookups use the `companyLogoLookup` setting. The menu renders the app’s stored brand in colour. |
 | `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's "Day one" call-out and its ideas for a first change and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
+| `src/KithApps.tsx` | The way between Kith's apps, behind the app's name at the top of the menu: Launchpad, Kith Sourcing, Kith ATS, then this app, ticked. It is the kit's `ProductSwitcher`, in the words and order Kith ATS uses behind its own logo, so the menu reads the same in every app. Only for an app that signs in with Kith (one sign-in opens them all): with a key and a password the name stays plain. The addresses come from `GET /api/session` (`kithLaunchpad`, `kithSourcing`, `kithAts`), never from page code. A new Kith app is one more item in `kithApps()`, never a second menu. `node tools/check.mjs --apps` checks it. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
 | `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
 | `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job" (on the list's search row, and in the empty state). The pattern for a list screen and for a form. |
@@ -193,11 +194,12 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/pages/clients/` | Clients (`/clients`), for an agency with the `clients` module. `Clients.tsx` is the list and "Add company"; `Client.tsx` one company, with a file for each tab (`OverviewTab.tsx`, `ContactsTab.tsx`, `JobsTab.tsx`, `PitchesTab.tsx`); `CompanyForm.tsx` the company's fields; `PitchEdit.tsx` a pitch page's editor; `data.ts` every read and change. Pitch pages show only with the `gtm` module as well, in a workspace Kith ATS has business development on for. A NEW pitch page is made in Kith ATS, which finds its candidates: this app is refused that, so do not build it. |
 | `src/pages/placements/` | Placements (`/placements`): everyone at the last stage of a job, with the terms of the hire. `PlacementsList.tsx` is the list (the screen, and a job's Placements tab with `jobId`), `PlacementDialog.tsx` the terms, `data.ts` the read and the save. The pattern for a save that sends a version (`STALE_VERSION`). |
 | `src/pages/calls/` | Calls (`/calls`): call transcripts that reached Kith ATS from a call-notes service. `Calls.tsx` is the inbox of calls to match and the matched calls; `data.ts` every read and change, and a job's suggestions from calls. Connecting a call-notes service is done in Kith ATS: this app is refused it, so do not build it. |
+| `src/pages/activity/` | Activity (`/activity`): every call, message and meeting logged with anyone (Kith ATS's `touches`), by day, with counts, narrowed by time, teammate or channel. `Activity.tsx` is the screen, `LogDialog.tsx` "Log activity" (the person found by name, or given when it is opened from them), `data.ts` the reads, `logTouch()` and `undoTouch()`. It reads one stretch of time, 1,000 rows at most, and says so when there were more. What was logged by hand in this app (`BY_HAND`) has an Undo; what a connection brought in does not. Nothing here sends anything. |
 | `src/pages/rules/Rules.tsx` | Rules (`/rules`): the signed-in person's default screening rules and outreach tone, to read. Saving them is refused to this app (`updateRecruiterFramework`), so the screen links to Kith ATS. Do not add a form here. |
 | `PARITY.md` | Every Kith ATS screen and where this app stands on it: matched, still to build, refused to an app like this, or waiting on a component. Read it before building a screen Kith ATS already has, and change a row when you change the app. |
 | `src/people/data.ts` | Everything this app reads and changes about people: the types, the GraphQL, one function per read and per change. Screens call these and hold no GraphQL for people. |
 | `src/people/ReviewCard.tsx`, `BoardCard.tsx` | A person as the Review and Screen lists show them (the full card), and as the board does (the small one). |
-| `src/people/PersonDialog.tsx`, `src/people/person/` | The person view, opened from a job or (with no `job`) from the Rolodex: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `RolesTab.tsx`, `SignalsTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`, `OutreachTab.tsx`, `CallsTab.tsx`, `AuditTab.tsx`). `ShareDialog.tsx` is "Share profile". |
+| `src/people/PersonDialog.tsx`, `src/people/person/` | The person view, opened from a job or (with no `job`) from the Rolodex: its header, availability, tabs and Yes/No foot, and one file per tab (`DetailTab.tsx`, `RolesTab.tsx`, `SignalsTab.tsx`, `CareerTab.tsx`, `ContactTab.tsx`, `ActivityTab.tsx`, `OutreachTab.tsx`, `CallsTab.tsx`, `AuditTab.tsx`). Each tab holds one kind of thing: add a tab for a new kind before you fold two together. `ActivityTab.tsx` is the latest 100 calls, messages and meetings logged with them, with a press to log one (`logTouch()` by their candidate id) and Undo. That is a separate record from "contacted about this job" in `ContactTab.tsx` (`recordCandidateContact`, which can move their stage): neither writes the other. `ShareDialog.tsx` is "Share profile". |
 | `src/people/` (the rest) | Small shared pieces: `Decide.tsx` (Yes, No and the "Why?" sheet), `CurrentCompany.tsx` (a company that opens the career history), `Contacted.tsx` ("Contacted via"), `Favourite.tsx`, `LinkedIn.tsx`, `TransferDialog.tsx` ("Add to other project"), `work.ts` (what a card may ask the job screen to do). |
 | `src/grades.ts` | This app's letter, words and colour for each grade. |
 | `src/When.tsx` | Recruit UI’s `RelativeDate`, shared with Kith ATS. Dates on cards and profiles show the relative time and open the exact local timestamp. |
@@ -205,7 +207,7 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/styles.css` | The two CSS lines the components need (keep every `@import` above the first `@source`). The look is the kit's Kith palette, which names its own faces; Schibsted Grotesk and JetBrains Mono are loaded in `src/main.tsx` from the `@fontsource-variable` packages, so they are built into the app and nothing is fetched from another site. |
 | `index.html` | The page the app loads in. `data-theme="kith"` on `<html>` picks the kit's Kith palette (black and white, one blue, square panels, Schibsted Grotesk); `brand.colour` replaces only its blue. `class="antialiased"` smooths the text, as Kith ATS's own app does: keep both. |
 | `tools/check.mjs`, `tools/browser.mjs` | Opens the running app in headless Chromium, photographs every screen in its `SCREENS` list at two widths, and fails on a page error or a sideways scroll. |
-| `tools/pretend.mjs` | The pretend Kith ATS workspace behind `--sourcing` and `--people`: one job and people shaped like a real workspace's. It answers this app's requests by name. Add yours to it. |
+| `tools/pretend.mjs` | The pretend Kith ATS workspace behind `--sourcing` and `--people`: one job and people shaped like a real workspace's. It answers this app's requests by name. Add yours to it. It turns down the calls Kith ATS refuses an app signed in with Kith (`REFUSED` there), as Kith ATS does: never take a call off that list to make a check pass. |
 | `tools/auth-check.mjs` | `pnpm check:auth`: tries sign-in in both modes against a pretend sign-in service and a pretend Kith ATS. No browser, no account. Run it after any change to `server.mjs`. |
 | `api/`, `vercel.json` | One file per route for Vercel Functions, each handing the request to `server.mjs`. Vite builds the pages. |
 | `render.yaml`, `.node-version` | Hosting on Render. |
@@ -221,7 +223,8 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
    an `EmptyState`). A screen that is not a list uses a `Skeleton`, an `Alert`
    and an `EmptyState` itself.
 2. Add it to `SCREENS` in `src/App.tsx`. Give it a `label` and an `icon` to put
-   it in the menu (`group: "tools"` for the menu's second group).
+   it in the menu (`group: "agents"` or `"tools"` for the menu's other
+   groups: `GROUPS` there. A group shows once it holds a screen).
 3. Add it to `SCREENS` in `tools/check.mjs`: a name, its path, and a selector
    that is there once it has loaded.
 4. Run it, then look at it at 393px and 1440px wide (see "Check your work").
@@ -334,6 +337,7 @@ node tools/check.mjs --new-job    # also opens a job with the New job form, then
 node tools/check.mjs --sourcing   # "Connect Kith Sourcing" in every state, against a pretend Kith ATS. Needs the build only.
 node tools/check.mjs --people     # every screen against a pretend Kith ATS with people on a job and in the Rolodex, each screen's actions pressed once. Needs the build only.
 node tools/check.mjs --update     # the "a newer starter is out" notice, against pretend releases. Needs the build only.
+node tools/check.mjs --apps       # The way between Kith's apps, signed in with a pretend Kith: the links it offers, and none with a key. Needs the build only.
 node tools/check.mjs --held       # Kith ATS saying "wait" (its request limit), against a pretend one: the screen waits, says so, and loads. Needs the build only.
 pnpm check:auth                   # sign-in in both modes, against a pretend Kith. Needs no build and no account.
 ```
@@ -363,7 +367,10 @@ most have no grade, decision or photo, as most real people do, one has
 everything and one has very long names. Look at the bare ones first: a screen
 that only looks right for the rich one is not done. The pretend answers by
 request name and does not check field names, so try a new request on a test
-workspace too. Its settings come from the environment or `.env`: `PORT`
+workspace too. It does refuse a mutation Kith ATS refuses an app (`REFUSED`
+in `tools/pretend.mjs`, with the same `FORBIDDEN`), but its list can be
+behind Kith ATS's, which refuses every mutation it has not allowed by name: a
+green check on a new call is not proof that a hosted app may make it. Its settings come from the environment or `.env`: `PORT`
 (the app's port, 5700; `pnpm dev` puts the server on it and the pages on the
 one after), `APP_URL` (the app's address, if it is somewhere else), `SHOTS`
 (the folder for the pictures: `shots`, under where you run it), `CHROME_PORT`
@@ -493,7 +500,13 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   returns the record it has, with `wasCreated` false.
 - Notes are for candidates only (`addCandidateNote`). A call, email or meeting
   with anyone is `recordTouch`, which records no author unless you pass
-  `authorId` (`viewer.user.id`).
+  `authorId` (`viewer.user.id`). It takes a `personId`, a `candidateId` or a
+  `clientContactId`. Pass `externalSource` and an `externalId` of your own
+  (one per thing logged) and the call is safe to repeat: the same id is
+  stored once for a person, and `wasCreated` says which it was. See
+  `logTouch()` in `src/pages/activity/data.ts`. `touches(filter:)` narrows by
+  `occurredFrom`, `occurredBefore`, people, companies, jobs, opportunities,
+  `channels` and `direction`: ask for a stretch of time, never every touch.
 - A follow-up task (`createRecruitingTask`) must belong to a job, and tasks
   can be listed by job or by assignee, not by candidate.
 - `people(filter: { search })` matches a name or a job title only.
@@ -587,10 +600,23 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   (`CandidateOutreachComposer`, with `draftOutreach`), and a job's brief
   (`JobBriefCard`).
 - What Kith ATS's own app does that an app like this is refused, so do not
-  build it: enriching a profile (`enrichCandidate`), running an agent
-  (`runAgent`), Kith's own dictation for voice notes
-  (`startDictationSession`), and taking a contact off the record (no call for
-  it).
+  build it: enriching a profile (`enrichCandidate`), running, hiring or
+  switching on an agent (`runAgent`, `hireAgent`, `addDefaultAgents`),
+  connecting, syncing or disconnecting a call recorder (`connectCallNotes`,
+  `syncCallNotes`, `disconnectCallNotes`), Kith's own dictation for voice
+  notes (`startDictationSession`), and taking a contact off the record (no
+  call for it). A screen for one of these links to Kith ATS instead
+  (`kithAts` from `GET /api/session`), as `src/pages/rules/Rules.tsx` does.
+- **Agents.** An agent is not built or run in this app: Kith ATS runs its
+  own, and a recruiter's own is made outside (Claude Code, or a scheduled
+  Claude task with the Kith ATS connector). What this app does is show a
+  person what an agent left for them and let them answer it. So an agent
+  writes its work into Kith ATS (a note, a touch, a next step, a workspace
+  field on a person), a screen in the menu's Agents group
+  (`group: "agents"`) reads it, and what the person decides is saved back to
+  Kith ATS, where the agent reads it next time. Never keep an agent's output
+  in this app, and never let a button here send a message by itself: nothing
+  in the API sends one.
 - This app has stand-ins for setting a person's owner
   and who knows them (the "Team" section of `person/ContactTab.tsx`, read-only
   here), and the dock at the foot of a person (the `footer` of

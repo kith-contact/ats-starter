@@ -159,14 +159,14 @@ export async function fakeAts({ issuer, apiKey = "" }) {
 
 // ─── THE APP ────────────────────────────────────────────────────────────────
 /** A free port, for a copy of server.mjs. */
-async function freePort() {
+export async function freePort() {
   const probe = await listen(async () => {});
   await probe.close();
   return Number(new URL(probe.url).port);
 }
 
 // Every setting server.mjs reads, emptied, so nothing from a .env file or this shell leaks into a run.
-const NO_SETTINGS = Object.fromEntries(["KITH_OAUTH_CLIENT_ID", "KITH_OAUTH_CLIENT_SECRET", "KITH_OAUTH_ISSUER", "KITH_OAUTH_SCOPES", "SESSION_SECRET", "APP_URL", "KITH_ATS_AUDIENCE", "KITH_ATS_API_KEY", "KITH_ATS_ENDPOINT", "KITH_SOURCING_URL", "APP_PASSWORD", "ALLOW_NO_PASSWORD", "PUBLIC_APPLY", "VERCEL", "BEHIND_VITE"].map(name => [name, ""]));
+const NO_SETTINGS = Object.fromEntries(["KITH_OAUTH_CLIENT_ID", "KITH_OAUTH_CLIENT_SECRET", "KITH_OAUTH_ISSUER", "KITH_OAUTH_SCOPES", "SESSION_SECRET", "APP_URL", "KITH_ATS_AUDIENCE", "KITH_ATS_API_KEY", "KITH_ATS_ENDPOINT", "KITH_SOURCING_URL", "KITH_LAUNCHPAD_URL", "APP_PASSWORD", "ALLOW_NO_PASSWORD", "PUBLIC_APPLY", "VERCEL", "BEHIND_VITE"].map(name => [name, ""]));
 
 /** Starts server.mjs with `settings`. Resolves once it answers, or with `exited` set if it stopped instead. */
 export async function startApp(settings) {
@@ -315,6 +315,7 @@ async function run() {
     const me = await call(app, jar, "/api/session");
     check("GET /api/session reports the person's name and email", me.data.signedIn === true && me.data.mode === "oauth" && me.data.user?.name === "Ada Lovelace" && me.data.user?.email === "ada@example.com", JSON.stringify(me.data));
     check("and no token", !me.text.includes(accessToken) && !me.text.includes(refreshToken));
+    check("and where Kith's launchpad is, for the way between Kith's apps, which a stranger is not told", me.data.kithLaunchpad === "https://deploy.kith.contact/" && !("kithLaunchpad" in nobody.data), `${me.data.kithLaunchpad} / ${JSON.stringify(nobody.data)}`);
     check("and where Kith ATS is (the API's address without its path), which a stranger is not told", me.data.kithAts === new URL(ats.endpoint).origin && !("kithAts" in nobody.data), `${me.data.kithAts} / ${JSON.stringify(nobody.data)}`);
     const answered = await gql(app, jar);
     check("a GraphQL call reaches Kith ATS with the person's bearer token", answered.status === 200 && answered.data.data.viewer.workspace.name === "Pretend Workspace" && ats.calls.at(-1).token === accessToken, `${answered.status} ${answered.text.slice(0, 200)}`);
