@@ -15,10 +15,10 @@
     "check:auth": "node tools/auth-check.mjs"
   },
   "dependencies": {
-    "@epicbagel/saas-kit": "1.84.0",
+    "@epicbagel/saas-kit": "1.89.0",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
-    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#36133a263f5d92f3d7b1c726952f8ead9748e73e",
+    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#cbb94097a2cdeb22fdf4ff0d7693d2fb25081066",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",

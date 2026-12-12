@@ -2,6 +2,21 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.2.0",
+      "date": "2026-12-12",
+      "title": "Leads, and who to contact today",
+      "changes": [
+        "A new To contact screen lists who to write to or call today, and why: they wrote last, a step you planned is due, or it has been three days. The closest to a placement come first.",
+        "One press on a card logs what you did (LinkedIn sent, Email sent, Called), with an Undo. \"Set next step\" plans a later day and takes the person off the list until then.",
+        "\"Copy draft prompt\" gives you a prompt for Claude or ChatGPT to write a first draft. The app writes and sends nothing itself.",
+        "For an agency: a new Leads board of the companies you are trying to win, a column for each stage, with who is hiring, what to do next and the last contact. A lead opens to its contact details, activity and notes.",
+        "Logging a first message on a lead moves it to Contacted, and a reply moves it to Replied. \"New lead\" adds the company and its hiring manager in one form, and a lost lead asks why.",
+        "To contact has a Clients tab for the people on your leads. Anyone under a do-not-message rule is left off both lists.",
+        "A Rolodex card says when you were last in contact, counting messages and marks on a job as well as calls, and shows whether the person is placed, a client or a lead.",
+        "Under the bonnet: the form shell, the activity timeline and the log form now come from Kith's shared components (Recruit UI 0.52.1, saas-kit 1.89.0)."
+      ]
+    },
+    {
       "version": "1.1.0",
       "date": "2026-12-12",
       "title": "Activity: every call, message and meeting in one place",

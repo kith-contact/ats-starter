@@ -10,7 +10,7 @@ import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { ApiError } from "../../api";
-import { FormDialog } from "../../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import type { Teammate } from "../../people/data";
 import { savePlacement, termsOf, type Placement, type Terms } from "./data";
 

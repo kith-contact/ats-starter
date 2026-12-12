@@ -12,7 +12,7 @@ import { ResourceList } from "@epicbagel/saas-kit/primitives/resource-list";
 import { Section } from "@epicbagel/saas-kit/primitives/section";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { Text } from "@epicbagel/saas-kit/primitives/text";
-import { FormDialog } from "../../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import type { ClientTabProps } from "./Client";
 import { saveContact, type Contact, type ContactFields } from "./data";
 

@@ -1,6 +1,6 @@
 // A pretend Kith ATS workspace, for tools/check.mjs: one job and, when asked
 // for, people on it shaped like a real workspace's, more people on no job (the
-// Rolodex), signals about some of them, and clients with contacts and pitch pages. It answers this app's own
+// Rolodex), signals about some of them, clients with contacts and pitch pages, and leads (companies still to win). It answers this app's own
 // requests by their names (`query JobPeople`, `mutation Decide`, …) from what
 // is below, and keeps the changes it is sent, so a check can press a button and
 // read the result back. It is not GraphQL: it hands back whole records and
@@ -52,7 +52,7 @@ function somebody(id, name, person = {}, place = {}, roles = []) {
   };
   return {
     id: `p_${id}`, version: "v1", stage: "SOURCED", grade: null, decision: null, decisionReason: null, decidedAt: null, decidedBy: null, notes: null, createdAt: ago(5),
-    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [],
+    contactedAt: null, repliedAt: null, viewerConnectedAt: null, signals: [], summary: null, contactChannels: [], nextAction: null, nextActionDueAt: null,
     placementVersion: "pv1", owner: null, offerSalary: null, placementFee: null, currency: "GBP", startDate: null, // the terms of a hire, once they are placed
     ...place, candidate,
   };
@@ -75,7 +75,7 @@ const people = () => [
   somebody(4, "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", {
     currentTitle: "Senior Vice President, Global Strategic Enterprise Accounts & Partnerships (EMEA, APAC and LATAM)", currentCompany: "Kuehne+Nagel International Aktiengesellschaft", location: "Schindellegi, Canton of Schwyz, Switzerland",
     email: "maximilian.alexander.von.hohenberg-lichtenstein@a-very-long-company-domain.example", tags: ["executive", "relocation needed", "notice period 6 months"],
-  }, { grade: "C", createdAt: ago(20), signals: [{ sentiment: "RED", text: "Far more senior than the role, with a six-month notice period" }] },
+  }, { grade: "C", createdAt: ago(20), signals: [{ sentiment: "RED", text: "Far more senior than the role, with a six-month notice period" }], nextAction: "Send the compensation plan and the relocation policy he asked for", nextActionDueAt: ago(0) },
     [{ title: "Senior Vice President, Global Strategic Enterprise Accounts & Partnerships (EMEA, APAC and LATAM)", companyName: "Kuehne+Nagel International Aktiengesellschaft", startDate: "2016-01-01" }]),
   somebody(5, "Jonas Lindqvist", { currentTitle: "Account Executive", currentCompany: "Sennder", location: "Berlin, Germany", photoUrl: picture("#059669", "#065f46", "JL") },
     { stage: "LONGLIST", grade: "B", decision: "YES", decisionReason: "Right tenure / level", decidedAt: ago(3), decidedBy: ME, createdAt: ago(14) }, [{ title: "Account Executive", companyName: "Sennder", startDate: "2021-11-01" }]),
@@ -125,6 +125,33 @@ const pitches = () => [
   pitchPage("pp_3", "BUILDING", { role: { ...pitchRole, title: null }, url: null, candidateCount: 0, createdAt: ago(0) }),
 ];
 
+// ─── LEADS ──────────────────────────────────────────────────────────────────
+// Companies still to win (Kith ATS's opportunities), one in most stages: nobody contacted yet, one who wrote last and
+// has very long names, one gone quiet with two people on it, one with nobody on it and a step planned, one under a
+// do-not-message rule, and one lost. The people on them are people only, not candidates.
+const leadPeople = () => [
+  { id: "person_l_1", name: "Henrik Sørensen", title: null, linkedinUrl: null, emails: [], phones: [] },
+  { id: "person_l_2", name: "Wilhelmina Featherstonehaugh-Cholmondeley", title: "Chief Revenue Officer and Interim Managing Director, EMEA", linkedinUrl: "https://www.linkedin.com/in/wilhelmina-fc-example", emails: [{ email: "wilhelmina.featherstonehaugh-cholmondeley@a-very-long-company-domain.example" }], phones: [] },
+  { id: "person_l_3", name: "Ines Marchetti", title: "Head of Talent", linkedinUrl: "https://www.linkedin.com/in/ines-marchetti-example", emails: [{ email: "ines.marchetti@kestrelfreight.example" }], phones: ["+442079460001"] },
+  { id: "person_l_4", name: "Obi Nwosu", title: "Finance Director", linkedinUrl: null, emails: [], phones: [] },
+  { id: "person_l_5", name: "Petra Lindholm", title: "COO", linkedinUrl: null, emails: [{ email: "petra@quietharbour.example" }], phones: [] },
+];
+const lead = (id, company, role, stage, contacts = [], more = {}) => ({ id, name: role ? `${role} at ${company.name}` : company.name, stage, lostReason: null, nextStep: null, nextStepDate: null, summary: null, createdAt: ago(12), company, contacts: contacts.map((personId, index) => ({ role: index ? "DECISION_MAKER" : "HIRING_MANAGER", personId })), ...more });
+const day = days => new Date(Date.now() + days * DAY).toLocaleDateString("en-CA");
+const leads = () => [
+  lead("op_1", { id: "co_11", name: "Tidewater" }, "Head of Sales", "IDENTIFIED", ["person_l_1"]),
+  lead("op_2", { id: "co_12", name: "The International Consolidated Freight Forwarding & Customs Brokerage Company of Northern Europe" }, "Senior Vice President, Global Strategic Enterprise Accounts", "REPLIED", ["person_l_2"], { summary: "Three roles this year. Uses two agencies already and is not happy with either." }),
+  lead("op_3", { id: "co_30", name: "Kestrel Freight" }, "Enterprise Account Executive", "CONTACTED", ["person_l_3", "person_l_4"]),
+  lead("op_4", { id: "co_31", name: "Brightwater Logistics" }, "", "TERMS_AGREED", [], { nextStep: "Send the agreement", nextStepDate: day(3) }),
+  lead("op_5", { id: "co_32", name: "Quiet Harbour" }, "Sales Director", "CONTACTED", ["person_l_5"]),
+  lead("op_6", { id: "co_33", name: "Marlow & Finch" }, "Account Manager", "LOST", [], { lostReason: "Hired in house" }),
+];
+const leadTouches = () => [
+  { id: "t_l_1", channel: "LINKEDIN", direction: "INCOMING", occurredAt: ago(1), body: "Thanks for getting in touch. We are opening three enterprise roles in the new year and I would like to understand how you work and what you charge before we speak.", author: null, authorName: null, person: { id: "person_l_2", name: "Wilhelmina Featherstonehaugh-Cholmondeley" }, company: null, job: null, opportunityId: "op_2", externalSource: "linkedin" },
+  { id: "t_l_2", channel: "EMAIL", direction: "OUTGOING", occurredAt: ago(5), body: "Hello Ines, I place enterprise sellers into freight software companies and saw you are hiring.", author: ME, authorName: null, person: { id: "person_l_3", name: "Ines Marchetti" }, company: null, job: null, opportunityId: "op_3", externalSource: "ats-app", externalId: "seed-1" },
+  { id: "t_l_3", channel: "EMAIL", direction: "OUTGOING", occurredAt: ago(6), body: null, author: ME, authorName: null, person: { id: "person_l_5", name: "Petra Lindholm" }, company: null, job: null, opportunityId: "op_5", externalSource: "ats-app", externalId: "seed-2" },
+];
+
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
 export function pretendWorkspace({ withPeople = false } = {}) {
   const job = { id: "job_1", title: "Senior Account Executive, Enterprise", location: "London, hybrid", status: "OPEN", createdAt: ago(41), updatedAt: ago(1), client: withPeople ? { id: "co_10", name: "Harbour & Vale", logoUrl: null } : null, briefRevision: withPeople ? 3 : 1,
@@ -144,8 +171,12 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       { id: "t_5", channel: "WHATSAPP", direction: "INCOMING", occurredAt: ago(3), body: "Can we move it to Friday?", author: null, authorName: null, person: { id: "person_c_1", name: "Priya Raman" }, company: null, job: null },
       // The rich person (c_3): something in the person view's Activity tab, brought in by a connection, so with no Undo.
       { id: "t_6", channel: "EMAIL", direction: "INCOMING", occurredAt: ago(5), body: "Happy to talk. I am free most mornings next week.", author: null, authorName: null, person: { id: "person_c_3", name: "Alexandra Whitfield-Montgomery" }, company: null, job: null, externalSource: "gmail" },
+      ...leadTouches(),
     ] : [],
     signals: withPeople ? signals() : [],
+    leads: withPeople ? leads() : [],
+    leadPeople: withPeople ? leadPeople() : [],
+    restrictions: withPeople ? [{ id: "r_1", person: null, company: { id: "co_32" } }] : [], // do-not-message rules in force
     companies: withPeople ? companies() : [],
     clientContacts: withPeople ? clientContacts() : [],
     pitches: withPeople ? pitches() : [],
@@ -182,6 +213,22 @@ export function pretendWorkspace({ withPeople = false } = {}) {
   const place = id => world.people.find(p => p.id === id);
   const everyone = () => [...world.people.map(p => p.candidate), ...world.contacts];
   const person = id => everyone().find(c => c.id === id);
+  /**
+   * The last contact with someone, as Kith ATS works it out: the newest of what is logged with them, the "contacted
+   * via" marks on their places on jobs, and their recorded calls. Nothing dated after now counts.
+   */
+  const lastContactOf = (personId, candidate) => {
+    const now = new Date().toISOString();
+    return [
+      ...world.touches.filter(touch => touch.person.id === personId && touch.occurredAt <= now).map(touch => ({ occurredAt: touch.occurredAt, source: "TOUCH", direction: touch.direction, channel: touch.channel, isAwaitingReply: touch.direction === "INCOMING" && touch.channel !== "MEETING", touch: { id: touch.id, body: touch.body } })),
+      ...(candidate ? world.people.filter(p => p.candidate === candidate).flatMap(p => p.contactChannels).map(mark => ({ occurredAt: mark.lastContactedAt, source: "CONTACT_MARK", direction: "OUTGOING", channel: mark.channel === "PHONE" ? "CALL" : mark.channel, isAwaitingReply: false, touch: null })) : []),
+      ...(candidate?.lastCallAt ? [{ occurredAt: candidate.lastCallAt, source: "CALL", direction: null, channel: "CALL", isAwaitingReply: false, touch: null }] : []),
+    ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))[0] ?? null;
+  };
+  /** A candidate with the person they are and their last contact. Every pretend candidate has a person, `person_<their id>`; one of them is a client's contact too. */
+  const withContact = c => ({ ...c, person: { id: `person_${c.id}`, isClientContact: c.id === "c_20", company: c.id === "c_20" ? { relationship: "CLIENT" } : null }, lastContact: lastContactOf(`person_${c.id}`, c) });
+  const leadOf = id => world.leads.find(one => one.id === id);
+  const leadRow = one => ({ ...one, contacts: list(one.contacts.map(part => ({ role: part.role, person: { ...world.leadPeople.find(who => who.id === part.personId), lastContact: lastContactOf(part.personId) } }))) });
   /** What a change answers: the place's new version and standing, as the app asks for it. */
   const changed = p => { p.version = `v${Number(p.version.slice(1)) + 1}`; return { id: p.id, stage: p.stage, version: p.version, decision: p.decision, decisionReason: p.decisionReason }; };
   const note = n => ({ ...n, job: n.jobId ? { id: job.id, title: job.title } : null });
@@ -223,8 +270,8 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     Rolodex: ({ filter }) => ({ candidates: list(everyone().filter(c => !c.isArchived
       && (!filter.search || `${c.name} ${c.currentTitle ?? ""} ${c.currentCompany ?? ""}`.toLowerCase().includes(filter.search.toLowerCase()))
       && (!filter.isFavourite || c.favouritedAt)
-      && (!filter.relationshipSignalKinds || world.signals.some(s => filter.relationshipSignalKinds.includes(s.kind) && (s.candidate?.id === c.id || (s.company && s.company.id === c.currentEmployer?.id)))))) }),
-    RolodexPerson: ({ id }) => ({ candidate: person(id) ?? null }),
+      && (!filter.relationshipSignalKinds || world.signals.some(s => filter.relationshipSignalKinds.includes(s.kind) && (s.candidate?.id === c.id || (s.company && s.company.id === c.currentEmployer?.id))))).map(withContact)) }),
+    RolodexPerson: ({ id }) => ({ candidate: person(id) ? withContact(person(id)) : null }),
     RolodexPlaces: ({ ids }) => ({ jobCandidates: list(world.people.filter(p => ids.includes(p.candidate.id)).map(p => ({ ...p, score: p.grade === "A" ? 91 : p.grade ? 70 : null, adjustedScore: null, confidence: p.grade ? "HIGH" : null, candidate: { id: p.candidate.id }, job: { id: job.id, title: job.title, companyName: null } }))) }),
     RolodexCurrentRoles: ({ ids }) => ({ candidateEmployments: list(everyone().filter(c => ids.includes(c.id)).flatMap(c => c.roles.filter(role => role.isCurrent).map(role => ({ ...role, candidate: { id: c.id } })))) }),
     RolodexSuggestedRoles: ({ ids }) => ({ candidates: list(everyone().filter(c => ids.includes(c.id)).map(c => ({ id: c.id, roleRecommendations: c.id === "c_20" ? [{ label: "Harbour & Vale — Head of Revenue Operations", score: 84, job: { id: "job_2" } }, { label: "Chief Revenue Officer", score: 61, job: null }] : [] }))) }),
@@ -274,6 +321,21 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     ActivityMe: () => ({ viewer: { user: ME } }),
     // A person's Activity tab: what is logged with one candidate. Every pretend candidate has a person, `person_<their id>`.
     PersonActivity: ({ id }) => { const touches = list(world.touches.filter(touch => touch.person.id === `person_${id}`)); return { candidate: { person: { touches }, touches } }; },
+    // Leads (src/pages/leads/): the open ones, the finished ones, who may not be messaged, and one lead's activity and notes.
+    Leads: ({ stages }) => ({ opportunities: list(world.leads.filter(one => stages.includes(one.stage)).map(leadRow)) }),
+    LeadsFinished: ({ stages }) => ({ opportunities: list(world.leads.filter(one => stages.includes(one.stage)).map(leadRow)) }),
+    LeadRestrictions: () => ({ restrictions: list(world.restrictions) }),
+    LeadActivity: ({ id }) => ({ opportunity: leadOf(id) ? { touches: list(world.touches.filter(touch => touch.opportunityId === id)), contacts: list(leadOf(id).contacts.map(part => ({ person: { touches: list(world.touches.filter(touch => touch.person.id === part.personId)) } }))) } : null }),
+    LeadSummary: ({ id }) => ({ opportunity: leadOf(id) ? { summary: leadOf(id).summary } : null }),
+    // To contact (src/pages/toContact/): places on the open job, narrowed as Kith ATS narrows them by the last contact and the next step.
+    ToContact: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => {
+      const last = lastContactOf(`person_${p.candidate.id}`, p.candidate);
+      return (!filter.jobStatuses || filter.jobStatuses.includes(job.status)) && (!filter.stages || filter.stages.includes(p.stage))
+        && (filter.isAwaitingReply == null || !!last?.isAwaitingReply === filter.isAwaitingReply)
+        && (filter.hasContact == null || !!last === filter.hasContact)
+        && (!filter.lastContactBefore || (!!last && last.occurredAt < filter.lastContactBefore))
+        && (!filter.nextActionDueBefore || (!!p.nextActionDueAt && p.nextActionDueAt < filter.nextActionDueBefore));
+    }).map(p => ({ ...p, job: { id: job.id, title: job.title, client: job.client }, candidate: { ...withContact(p.candidate), employments: list(p.candidate.roles.filter(role => role.isCurrent)) } }))) }),
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
     // Clients (src/pages/clients/)
@@ -396,13 +458,36 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       const personId = input.personId ?? `person_${input.candidateId}`; // named by their person, or as a candidate
       const held = world.touches.find(touch => touch.person.id === personId && touch.externalSource === input.externalSource && touch.externalId === input.externalId);
       if (held) return { recordTouch: { wasCreated: false, touch: { id: held.id } } };
-      const who = everyone().find(c => `person_${c.id}` === personId);
+      const who = everyone().find(c => `person_${c.id}` === personId) ?? world.leadPeople.find(one => one.id === personId);
       const touch = { id: `t_logged_${world.sent.length}`, channel: input.channel, direction: input.direction, occurredAt: input.occurredAt ?? ago(0), body: input.body ?? null, author: TEAM.find(user => user.id === input.authorId) ?? null, authorName: null,
-        person: { id: personId, name: who?.name ?? "Somebody" }, company: who?.currentCompany ? { name: who.currentCompany } : null, job: input.jobId ? { id: input.jobId, title: job.title } : null, externalSource: input.externalSource ?? null, externalId: input.externalId ?? null };
+        person: { id: personId, name: who?.name ?? "Somebody" }, company: who?.currentCompany ? { name: who.currentCompany } : null, job: input.jobId ? { id: input.jobId, title: job.title } : null, externalSource: input.externalSource ?? null, externalId: input.externalId ?? null, opportunityId: input.opportunityId ?? null };
       world.touches.push(touch);
       return { recordTouch: { wasCreated: true, touch: { id: touch.id } } };
     },
     UndoTouch: input => { world.touches = world.touches.filter(touch => touch.id !== input.touchId); return { deleteTouch: { deletedTouchId: input.touchId } }; },
+    // What to do next with someone on a job, and when. Refused when the place has changed since it was read, as Kith ATS refuses.
+    SetNextStep: input => {
+      const p = place(input.jobCandidateId);
+      if (p.version !== input.expectedVersion) throw Object.assign(new Error("The place changed."), { code: "STALE_VERSION" });
+      Object.assign(p, { nextAction: input.nextAction ?? null, nextActionDueAt: input.nextActionDueAt ?? null });
+      return { updateJobCandidateFollowUp: { jobCandidate: changed(p) } };
+    },
+    // Leads. A lost lead needs a reason, as in Kith ATS.
+    MoveLead: input => {
+      if (input.stage === "LOST" && !input.lostReason?.trim()) throw Object.assign(new Error("Say why the lead was lost."), { code: "BAD_USER_INPUT" });
+      Object.assign(leadOf(input.opportunityId), { stage: input.stage, lostReason: input.stage === "LOST" ? input.lostReason : null });
+      return { moveOpportunityStage: { opportunity: { id: input.opportunityId } } };
+    },
+    UpdateLead: ({ opportunityId, ...fields }) => { Object.assign(leadOf(opportunityId), fields); return { updateOpportunity: { opportunity: { id: opportunityId } } }; },
+    LeadCompany: input => { const added = company(`co_${40 + world.companies.length}`, input.name, { ...input, createdAt: ago(0) }); world.companies.push(added); return { addCompany: { company: added } }; },
+    CreateLead: input => { const added = { ...lead(`op_${10 + world.leads.length}`, world.companies.find(c => c.id === input.companyId), "", "IDENTIFIED"), name: input.name, createdAt: ago(0) }; world.leads.push(added); return { createOpportunity: { opportunity: { id: added.id } } }; },
+    LeadContact: ({ companyId, ...fields }) => {
+      const who = { id: `person_l_${10 + world.leadPeople.length}`, name: fields.name, title: fields.role ?? null, linkedinUrl: fields.linkedinUrl ?? null, emails: fields.email ? [{ email: fields.email }] : [], phones: fields.phone ? [fields.phone] : [] };
+      world.leadPeople.push(who);
+      world.clientContacts.push({ id: `cc_${10 + world.clientContacts.length}`, company: { id: companyId }, updatedAt: ago(0), phone: null, email: null, linkedinUrl: null, role: null, ...fields });
+      return { addClientContact: { clientContact: { person: { id: who.id } } } };
+    },
+    PutOnLead: input => { leadOf(input.opportunityId).contacts.push({ role: input.role, personId: input.personId }); return { addOpportunityContact: { wasCreated: true } }; },
     SetArchived: (input, query) => { const candidate = person(input.candidateId); candidate.isArchived = query.includes("archiveCandidate("); return { archiveCandidate: { candidate }, restoreCandidate: { candidate } }; },
   };
 
