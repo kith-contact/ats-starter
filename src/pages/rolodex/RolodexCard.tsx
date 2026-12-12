@@ -1,11 +1,13 @@
-// One person in the Rolodex: who they are and where they work, the newest
-// signal about them, whether they are looking, their rating and place on the
-// job that fits them best, their last call, the first role suggested for them,
-// and the note that says most about them. Recruit UI's CandidateRelationshipCard
+// One person in the Rolodex: who they are and where they work, what they are
+// to you (placed, a client, a lead), the newest signal about them, whether
+// they are looking, their rating and place on the job that fits them best,
+// the last contact with them, the first role suggested for them, and the note
+// that says most about them. Recruit UI's CandidateRelationshipCard
 // draws it; this file decides what goes in each part.
 import { CandidateGradeBadge } from "@recruiteros/recruit-ui/recruit/candidate-grade";
 import { CandidateRelationshipCard, type CandidateRelationshipFact } from "@recruiteros/recruit-ui/recruit/candidate-relationship-card";
 import { CandidateSignalMenu } from "@recruiteros/recruit-ui/recruit/candidate-signal-menu";
+import { Badge } from "@epicbagel/saas-kit/primitives/badge";
 import { Image } from "@epicbagel/saas-kit/primitives/image";
 import { PersonAvatar } from "@epicbagel/saas-kit/primitives/person-avatar";
 import { gradeBadge, gradeWords, type Grade } from "../../grades";
@@ -14,6 +16,7 @@ import { Favourite } from "../../people/Favourite";
 import { LinkedIn } from "../../people/LinkedIn";
 import { stageLabel } from "../../stages";
 import { When } from "../../When";
+import { lastContactLine } from "../activity/data";
 import type { CardPlace, RolodexPerson } from "./data";
 import { AVAILABILITY } from "./filters";
 import { signalSteps, signalSummary, type Signal, type SignalStep } from "./signals";
@@ -55,7 +58,16 @@ export function RolodexCard({ person, signals, signalBusy, onSignal, selected, o
     ...(person.availability !== "UNKNOWN" ? [{ id: "availability", label: "Availability", value: AVAILABILITY[person.availability], detail: person.availabilityFollowUpOn ? `Follow up ${person.availabilityFollowUpOn}` : undefined }] : []),
     { id: "rating", label: "Rating", value: place?.grade ? gradeWords(place.grade) : "Not rated", detail: place?.confidence ? `${place.confidence[0]}${place.confidence.slice(1).toLowerCase()} confidence` : undefined },
     { id: "pipeline", label: "Pipeline", value: place ? stageLabel(place.stage) : "Not on a job", detail: place ? jobName(place) : undefined },
-    { id: "last-call", label: "Last call", value: person.lastCallAt ? person.lastCallTitle?.trim() || "Call" : "No calls yet", detail: person.lastCallAt ? <When value={person.lastCallAt} size="xs" /> : undefined },
+    { id: "last-contact", label: "Last contact", value: person.lastContact ? lastContactLine(person.lastContact) : "No contact yet", detail: person.lastContact ? <When value={person.lastContact.occurredAt} size="xs" /> : undefined },
+  ];
+
+  // ─── WHAT THEY ARE TO YOU ─────────────────────────────────────────────────
+  // Placed: at the last stage of a job. Client or Lead: a contact at a company you work for, or want to.
+  const relationship = person.person?.isClientContact ? person.person.company?.relationship : null;
+  const tags = [
+    ...(person.places.some(one => one.stage === "HIRED") ? [<Badge key="placed" variant="success" size="compact">{stageLabel("HIRED")}</Badge>] : []),
+    ...(relationship === "CLIENT" ? [<Badge key="client" variant="primary" size="compact">Client</Badge>] : []),
+    ...(relationship === "LEAD" ? [<Badge key="lead" variant="outline" size="compact">Lead</Badge>] : []),
   ];
 
   return (
@@ -69,6 +81,7 @@ export function RolodexCard({ person, signals, signalBusy, onSignal, selected, o
       headline={person.currentTitle}
       company={person.currentCompany ? <CurrentCompany candidateId={person.id} company={person.currentCompany} startDate={person.employments.edges[0]?.node.startDate} /> : undefined}
       location={person.location}
+      tags={tags.length ? tags : undefined}
       actions={
         <>
           <Favourite candidateId={person.id} favouritedAt={person.favouritedAt} onChanged={onChanged} />

@@ -21,7 +21,7 @@ import { Text } from "@epicbagel/saas-kit/primitives/text";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
 import { allPages, gql, useLoad, type Connection } from "../api";
 import { CompanyLogo, type Company } from "../CompanyLogo";
-import { FormDialog } from "../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import { hasModule } from "../config";
 import { KithSourcing, useKithConnected, useOnReturn } from "../KithSourcing";
 import { StartInClaude } from "../StartInClaude";

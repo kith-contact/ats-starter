@@ -186,15 +186,17 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 | `src/StartInClaude.tsx` | The menu's "Build with Claude Code", always there. While `vanilla`: the first screen's "Day one" call-out and its ideas for a first change and its "Vanilla" tag. After: the "Keep building in Claude Code" dialog and its prompt for the next change. The recruiter's to delete; never yours to drop. |
 | `src/KithApps.tsx` | The way between Kith's apps, behind the app's name at the top of the menu: Launchpad, Kith Sourcing, Kith ATS, then this app, ticked. It is the kit's `ProductSwitcher`, in the words and order Kith ATS uses behind its own logo, so the menu reads the same in every app. Only for an app that signs in with Kith (one sign-in opens them all): with a key and a password the name stays plain. The addresses come from `GET /api/session` (`kithLaunchpad`, `kithSourcing`, `kithAts`), never from page code. A new Kith app is one more item in `kithApps()`, never a second menu. `node tools/check.mjs --apps` checks it. |
 | `src/KithSourcing.tsx` | "Connect Kith Sourcing" on the blank slates, and "Start a search" on a job once connected. See "Connect Kith Sourcing". The recruiter's to delete. |
-| `src/FormDialog.tsx` | The shell for a form: a dialog on a desktop, a sheet on a phone, with Cancel, Save and the reason a save failed. |
+| `src/NextStepDialog.tsx` | "Set next step": what to do next with someone and the day it is due. A lead and a person on a job each keep one in Kith ATS; the save is the caller's. |
 | `src/pages/Jobs.tsx` | Jobs (open ones first, with chips for closed and archived), searchable, each a card with its client and how its pipeline stands, and "New job" (on the list's search row, and in the empty state). The pattern for a list screen and for a form. |
 | `src/pages/Job.tsx` | One job: its header, its tabs (Review, From calls, Screen, Present, Placements, Board, Documents, Audit, each with its own address), the read of whichever people the open tab asks for, and `work`, every change to a person on the job. The pattern for a read, a write and a failed write. |
 | `src/pages/job/` | The tabs, one file each (`ReviewTab.tsx`, `ScreenTab.tsx`, `BoardTab.tsx`), `FromCallsTab.tsx` (people a call suggests), `PresentTab.tsx` (profiles shared with the client and the live shortlist), `BriefVersions.tsx` (the brief's earlier versions), `DocumentsTab.tsx` (the brief's files: drop, download, delete), `JobActions.tsx` (rename, client, archive), `JobBrief.tsx` (the brief and its lists), and `filters.ts`: each tab's chips and filters, and what they ask Kith ATS for. |
-| `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card, `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
+| `src/pages/rolodex/` | The Rolodex (`/candidates`): everyone the workspace knows, on a job or not. `Rolodex.tsx` is the screen, `RolodexCard.tsx` a card (its badges say what the person is to you: placed, a client, a lead; its "Last contact" is Kith ATS's `lastContact`), `filters.ts` the filters and what they ask Kith ATS for, `signals.ts` the signal chips and a signal's menu, `AddContactDialog.tsx` "New contact", `data.ts` every read and change. The pattern for a screen in a folder of its own. |
 | `src/pages/clients/` | Clients (`/clients`), for an agency with the `clients` module. `Clients.tsx` is the list and "Add company"; `Client.tsx` one company, with a file for each tab (`OverviewTab.tsx`, `ContactsTab.tsx`, `JobsTab.tsx`, `PitchesTab.tsx`); `CompanyForm.tsx` the company's fields; `PitchEdit.tsx` a pitch page's editor; `data.ts` every read and change. Pitch pages show only with the `gtm` module as well, in a workspace Kith ATS has business development on for. A NEW pitch page is made in Kith ATS, which finds its candidates: this app is refused that, so do not build it. |
 | `src/pages/placements/` | Placements (`/placements`): everyone at the last stage of a job, with the terms of the hire. `PlacementsList.tsx` is the list (the screen, and a job's Placements tab with `jobId`), `PlacementDialog.tsx` the terms, `data.ts` the read and the save. The pattern for a save that sends a version (`STALE_VERSION`). |
 | `src/pages/calls/` | Calls (`/calls`): call transcripts that reached Kith ATS from a call-notes service. `Calls.tsx` is the inbox of calls to match and the matched calls; `data.ts` every read and change, and a job's suggestions from calls. Connecting a call-notes service is done in Kith ATS: this app is refused it, so do not build it. |
-| `src/pages/activity/` | Activity (`/activity`): every call, message and meeting logged with anyone (Kith ATS's `touches`), by day, with counts, narrowed by time, teammate or channel. `Activity.tsx` is the screen, `LogDialog.tsx` "Log activity" (the person found by name, or given when it is opened from them), `data.ts` the reads, `logTouch()` and `undoTouch()`. It reads one stretch of time, 1,000 rows at most, and says so when there were more. What was logged by hand in this app (`BY_HAND`) has an Undo; what a connection brought in does not. Nothing here sends anything. |
+| `src/pages/activity/` | Activity (`/activity`): every call, message and meeting logged with anyone (Kith ATS's `touches`), by day, with counts, narrowed by time, teammate or channel. `Activity.tsx` is the screen, `LogDialog.tsx` "Log activity" (the person found by name, or given when it is opened from them; its fields are Recruit UI's `RecordActivityFields`), `touches.tsx` what every list of touches shares (`touchItems()`, the rows as Recruit UI's `RecordTouchTimeline` takes them, and `QuickLog`, the one-press buttons), `data.ts` the reads, `logTouch()` and `undoTouch()`, and `LastContact`: when anyone was last in contact with someone, as Kith ATS works it out (`Person.lastContact`, `Candidate.lastContact`: the newest of what is logged, a "contacted via" mark on a job, and a recorded call). Recruit UI takes a channel and a direction in lower case (`channelShown()` and the three beside it). It reads one stretch of time, 1,000 rows at most, and says so when there were more. What was logged by hand in this app (`BY_HAND`) has an Undo; what a connection brought in does not. Nothing here sends anything. |
+| `src/pages/leads/` | Leads (`/leads`, and `?lead=<id>` opens one), for an agency with the `clients` module: the companies you are trying to win, which are Kith ATS's opportunities. `Leads.tsx` is the board (a column a stage, Recruit UI's `CandidatePipelineBoard` and `LeadCard`) and "New lead"; `LeadDialog.tsx` one lead (`LeadHeader`, the next step, the stage, `QuickLog`, everything logged with anyone on it, and the notes) and the "Why?" a lost lead needs; `data.ts` the stages and this app's words for them (`DEAL_STAGES`), every read and change, and `nextStep()`: what to do next with a lead, from dates and rules alone. Logging on a lead moves it on (a first message makes it Contacted, an answer Replied), and Undo puts both back. The board reads every open lead (500 at most) and the 50 that finished last. |
+| `src/pages/toContact/` | To contact (`/to-contact`, and `/to-contact/clients` with the `clients` module): who to write to or call today, and why. `rule.ts` is the rule, the same for both lists (they wrote last; a step is due; `QUIET_HOURS`, 72, since the last contact); `data.ts` reads who it could apply to (four filtered reads of `jobCandidates`, and the people on open leads), leaves out anyone under a do-not-message rule, and writes the prompt "Copy draft prompt" copies; `ToContact.tsx` draws each person as Recruit UI's `RecordFollowUpCard`. A press logs a contact and the card then offers Undo; "Set next step" plans a later day. The app writes no message and sends none: a draft is the recruiter's, or an agent's (see "Agents"). |
 | `src/pages/rules/Rules.tsx` | Rules (`/rules`): the signed-in person's default screening rules and outreach tone, to read. Saving them is refused to this app (`updateRecruiterFramework`), so the screen links to Kith ATS. Do not add a form here. |
 | `PARITY.md` | Every Kith ATS screen and where this app stands on it: matched, still to build, refused to an app like this, or waiting on a component. Read it before building a screen Kith ATS already has, and change a row when you change the app. |
 | `src/people/data.ts` | Everything this app reads and changes about people: the types, the GraphQL, one function per read and per change. Screens call these and hold no GraphQL for people. |
@@ -232,8 +234,9 @@ carry a key-mode habit (a password, a key in `.env`) into an OAuth-mode app.
 ## Add a form
 
 Copy `NewJobDialog` in `src/pages/Jobs.tsx`: the fields in state, one `save()`
-that writes with `gql()` and throws when it fails, and `FormDialog` round it,
-which keeps the dialog open and shows the reason. A field is the kit's
+that writes with `gql()` and throws when it fails, and the kit's `FormDialog`
+(`@epicbagel/saas-kit/primitives/form-dialog`) round it, which keeps the
+dialog open and shows the reason. A field is the kit's
 `FormField` round an `Input`, a `NativeSelect` or a `Textarea`. A save that
 takes two calls remembers the first (`created` there), so a second try does
 not repeat it. Give the form's write a check in `WRITES` in `tools/check.mjs`.
@@ -367,7 +370,7 @@ most have no grade, decision or photo, as most real people do, one has
 everything and one has very long names. Look at the bare ones first: a screen
 that only looks right for the rich one is not done. The pretend answers by
 request name and does not check field names, so try a new request on a test
-workspace too. It does refuse a mutation Kith ATS refuses an app (`REFUSED`
+workspace too. It works out `lastContact` and the last-contact filters itself, by Kith ATS's rule as this app understands it, so Leads and To contact are worth a look on a test workspace too. It does refuse a mutation Kith ATS refuses an app (`REFUSED`
 in `tools/pretend.mjs`, with the same `FORBIDDEN`), but its list can be
 behind Kith ATS's, which refuses every mutation it has not allowed by name: a
 green check on a new call is not proof that a hosted app may make it. Its settings come from the environment or `.env`: `PORT`
@@ -549,16 +552,19 @@ GitHub organisation `RecruiterOS`, and the kit is `@epicbagel/saas-kit`.
   and `PlacementTermsBlock`, come from `@recruiteros/recruit-ui/blocks`. The
   docs' component pages list props with no import line and name types they do
   not show. Read the `.d.ts`.
-- Recruit UI covers candidates, jobs, calls and documents. It has nothing for
-  companies, deals, tasks or placements. The frame, forms, dialogs, lists,
+- Recruit UI covers candidates, jobs, calls and documents, a lead (`LeadCard`,
+  `LeadHeader`) and what is said and owed to anyone (`RecordTouchTimeline`,
+  `RecordActivityFields`, `RecordNextStep`, `RecordFollowUpCard`). It has
+  nothing for companies, tasks or placements. The frame, forms, dialogs, lists,
   empty states and stat tiles are the kit's (about 180 primitives), which
   Kith's docs do not describe. The usual parts: a page's buttons are
   `PageHeaderActions` (they fold into one menu on a phone), a confirmation is
   `ArchiveConfirmationDialog` or `DeleteConfirmationDialog`, a row in a list is `Item`, a
-  form is `FormDialog` here, label-and-value facts are `DefinitionList`,
+  form is `FormDialog`, label-and-value facts are `DefinitionList`,
   number tiles are `StatsStrip`, tabs are `ChipTabs` or `Tabs`, a section's
-  heading is `SectionHeader`. The kit has no table: write a plain `<table>`
-  in a `Card` for a desktop and a card for each row on a phone.
+  heading is `SectionHeader`. A table is the kit's `Table` (`primitives/table`:
+  `TableHead` and `TableCell` take `visibility` to drop a column on a phone);
+  where the rows read better as cards on a phone, draw a card for each there.
 - **The two screens are composed the way Kith ATS's own app composes them**,
   from the same parts, so a new screen that copies them looks like the
   product. The jobs list is the kit's `ResourceList` (one column of cards)

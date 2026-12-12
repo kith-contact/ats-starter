@@ -10,7 +10,7 @@ import { Input } from "@epicbagel/saas-kit/primitives/input";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { PageHeaderActions } from "@epicbagel/saas-kit/primitives/page-header-actions";
 import { ApiError, gql, useLoad } from "../../api";
-import { FormDialog } from "../../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import { HAS_CLIENTS, loadClientOptions } from "../Jobs";
 
 export interface JobInHeader { id: string; title: string; briefRevision: number; status: string; client: { id: string; name: string } | null }
