@@ -163,7 +163,7 @@ function People({ list }: { list: List }) {
               title: "Draft",
               when: <When value={draft.generatedAt} size="xs" tone="muted" />,
               message: draft.body,
-              ...(draft.channel === "EMAIL" && draft.subject ? { subject: draft.subject, email: draft.body } : {}),
+              ...(draft.channel === "EMAIL" && draft.subject ? { subject: draft.subject } : {}),
             } : undefined}
             // The row saying what they are on is named for what it is: a candidate's job, or the lead a client's contact is on.
             labels={{ about: list === "clients" ? "Lead" : "Job" }}

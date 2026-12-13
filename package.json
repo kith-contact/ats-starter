@@ -18,7 +18,7 @@
     "@epicbagel/saas-kit": "1.89.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
-    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#03e9bf495d35d3d746171fcefc0b5e2ebc22bf6b",
+    "@recruiteros/recruit-ui": "github:RecruiterOS/recruit-ui#100d3ccfead8cf3221750ccc4016fee98c26fe68",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.3",

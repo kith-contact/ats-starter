@@ -165,11 +165,12 @@ async function sentSince(page, world, from, names) {
 }
 async function toContact({ page, shot, phone, world, job }) {
   if (!world) return;
-  // The email waiting for the person with very long names, with its email version opened: its subject and words must fit the card at both widths.
+  // The email waiting for the person with very long names: its subject sits over its words, which show once, and both must fit the card at both widths.
   const LONG = "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III";
   if (await page.evaluate(`!!${draftOn(LONG)}`)) {
-    await pressOn(page, LONG, "Email version");
     await page.waitFor(`${draftOn(LONG)}.innerText.includes("The compensation plan and the relocation policy you asked for")`);
+    if (await page.evaluate(`${draftOn(LONG)}.innerText.includes("Email version") || ${draftOn(LONG)}.innerText.split("Hello Maximilian").length !== 2`))
+      throw new Error("An email draft should show its subject over its words, and its words once.");
     await page.evaluate(`${draftOn(LONG)}.scrollIntoView({ block: "center" })`);
     await shot("to-contact-email-draft", { full: false });
   } else if (!phone) throw new Error("To contact does not show the follow-up draft waiting for someone about this job.");
