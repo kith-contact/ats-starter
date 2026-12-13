@@ -2,6 +2,18 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.2.1",
+      "date": "2026-12-13",
+      "title": "Activity filters like every other list",
+      "changes": [
+        "Activity now has the same controls as Jobs and Clients: a tab for each channel, a search box and a Filters button for the time and the teammate.",
+        "You can search Activity by a person, a company, a job, who logged it or what was said.",
+        "It still opens on the last 7 days. Clearing the time filter shows the last 30.",
+        "On a phone, a long row of tabs now scrolls sideways inside the row instead of moving the whole page.",
+        "Under the bonnet: saas-kit 1.89.1."
+      ]
+    },
+    {
       "version": "1.2.0",
       "date": "2026-12-12",
       "title": "Leads, and who to contact today",
