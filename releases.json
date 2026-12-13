@@ -2,6 +2,15 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.4.1",
+      "date": "2026-12-13",
+      "title": "An email draft shows once",
+      "changes": [
+        "An email follow-up on To contact showed its words twice. It now shows its subject, then the message once, each with its own Copy.",
+        "Under the bonnet: Recruit UI 0.53.1."
+      ]
+    },
+    {
       "version": "1.4.0",
       "date": "2026-12-13",
       "title": "Kith drafts your follow-ups",
