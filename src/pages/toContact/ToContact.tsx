@@ -104,9 +104,11 @@ function People({ list }: { list: List }) {
             messages={row.last && said ? [{ id: row.last.touch!.id, label: lastContactLine(row.last), when: <When value={row.last.occurredAt} size="xs" tone="muted" />, body: said }] : undefined}
             lastContact={row.last && !said ? <>{lastContactLine(row.last)}, <When value={row.last.occurredAt} size="sm" tone="muted" /></> : undefined}
             channels={channelsOf(row)}
+            // The row saying what they are on is named for what it is: a candidate's job, or the lead a client's contact is on.
+            labels={{ about: list === "clients" ? "Lead" : "Job" }}
             actions={<>
-              <Button size="sm" variant="outline" onClick={() => setPlanning(row)}><CalendarClock />Set next step</Button>
-              <CopyButton size="sm" variant="outline" text={draftPrompt(row, list)} label="Copy draft prompt" copiedLabel="Copied" resetAfter={4000} />
+              <Button size="sm" variant="quiet" onClick={() => setPlanning(row)}><CalendarClock />Set next step</Button>
+              <CopyButton size="sm" variant="quiet" text={draftPrompt(row, list)} label="Copy draft prompt" copiedLabel="Copied" resetAfter={4000} />
             </>}
             log={<QuickLog onLog={channel => logNow(row, channel)} onReply={() => setReplying(row)} />}
             notice={logged ? <><Text as="span" size="sm">{logged.text}</Text><RecordActivityUndo subject={logged.text} onUndo={logged.undo} /></> : undefined}

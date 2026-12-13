@@ -2,6 +2,18 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.3.0",
+      "date": "2026-12-13",
+      "title": "To contact cards like every other card",
+      "changes": [
+        "Each person on To contact is now laid out like a review card: a cover, their face and name, the details in rows, why to contact them now, and the buttons at the foot.",
+        "Icons beside the name open LinkedIn, an email or a call. Each address and number is a row with its own Copy.",
+        "The buttons that log what you did (LinkedIn sent, Email sent, Called, They replied) come first, with \"Set next step\" and \"Copy draft prompt\" quieter beside them.",
+        "Press anywhere on a card to open the person. There is no separate Open button.",
+        "Under the bonnet: Recruit UI 0.53.0."
+      ]
+    },
+    {
       "version": "1.2.1",
       "date": "2026-12-13",
       "title": "Activity filters like every other list",
