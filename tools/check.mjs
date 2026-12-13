@@ -146,11 +146,35 @@ async function activity({ page, shot, phone, world }) {
 
 // To contact (src/pages/toContact/). With `--people`: the list holds who the rule says (they wrote last, a step is overdue,
 // gone quiet) and nobody else, one press logs an email as theirs about the job and the card's Undo takes it back, and
-// "Set next step" saves a step with the place's version.
+// "Set next step" saves a step with the place's version. Follow-up drafts: a card shows the draft waiting for its person about
+// this job and never one about another place of theirs; "Draft a follow-up" asks Kith ATS for one with the card's reason and the
+// last contact's channel; "LinkedIn sent" marks a LinkedIn draft sent, its Undo puts it back, and "Dismiss draft" sets it aside;
+// someone a do-not-message rule has covered since the list was read gets a plain sentence, not a draft; and a drafts read that
+// fails leaves the list working, with a line saying so.
 const FOLLOW_UP = "[data-slot=record-follow-up-card]";
 const cardOf = name => `[...document.querySelectorAll("${FOLLOW_UP}")].find(card => card.innerText.includes(${JSON.stringify(name)}))`;
+const draftOn = name => `${cardOf(name)}?.querySelector("[data-slot=record-follow-up-draft]")`;
+const pressOn = (page, name, words) => page.evaluate(`[...${cardOf(name)}.querySelectorAll("button")].find(button => button.innerText.includes(${JSON.stringify(words)})).click()`);
+/** The changes sent since `from` (a length of `world.sent`), once there are as many as `names`: their inputs, in order. */
+async function sentSince(page, world, from, names) {
+  for (let i = 0; i < 40 && world.sent.length < from + names.length; i++) await page.sleep(100);
+  const sent = world.sent.slice(from);
+  if (sent.map(one => one.name).join() !== names.join()) throw new Error(`Kith ATS should have been sent ${names.join(", then ")}: it was sent ${JSON.stringify(sent)}.`);
+  await page.sleep(500);
+  return sent.map(one => one.input);
+}
 async function toContact({ page, shot, phone, world, job }) {
-  if (!world || phone) return; // the list is checked and the presses run once, at desktop width: by the phone's turn the desktop's checks have ruled people out
+  if (!world) return;
+  // The email waiting for the person with very long names, with its email version opened: its subject and words must fit the card at both widths.
+  const LONG = "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III";
+  if (await page.evaluate(`!!${draftOn(LONG)}`)) {
+    await pressOn(page, LONG, "Email version");
+    await page.waitFor(`${draftOn(LONG)}.innerText.includes("The compensation plan and the relocation policy you asked for")`);
+    await page.evaluate(`${draftOn(LONG)}.scrollIntoView({ block: "center" })`);
+    await shot("to-contact-email-draft", { full: false });
+  } else if (!phone) throw new Error("To contact does not show the follow-up draft waiting for someone about this job.");
+  if (phone) return; // the list is checked and the presses run once, at desktop width: by the phone's turn the desktop's checks have ruled people out
+  if (await page.evaluate(`!!${draftOn("Tom Okafor")}`)) throw new Error("To contact shows someone a draft that is about another place of theirs.");
   const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
   const due = ["Tom Okafor", "Alexandra Whitfield-Montgomery", "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", "Aisha Bello"];
   if (names.length !== due.length || due.some(name => !names.includes(name))) throw new Error(`To contact lists ${JSON.stringify(names)}, not the four who are due.`);
@@ -165,6 +189,39 @@ async function toContact({ page, shot, phone, world, job }) {
   await sentBy(page, world, "UndoTouch");
   await page.waitFor(`!${cardOf("Tom Okafor")}.hasAttribute("data-done")`);
   if (world.touches.some(touch => touch.person.id === "person_c_2" && touch.direction === "OUTGOING")) throw new Error("Undo left the email in Kith ATS.");
+  if (world.drafts.find(draft => draft.id === "od_4").status !== "DRAFT") throw new Error("Logging an email settled a draft that is about another place of theirs.");
+  // A follow-up drafted for someone last reached on LinkedIn, sent, taken back and dismissed.
+  const WHO = "Aisha Bello";
+  let from = world.sent.length;
+  await pressOn(page, WHO, "Draft a follow-up");
+  const [asked] = await sentSince(page, world, from, ["DraftFollowUp"]);
+  if (asked.personId !== "person_c_6" || asked.jobCandidateId !== "p_6" || asked.opportunityId || asked.channel !== "LINKEDIN" || asked.reason !== "No contact for 4 days") throw new Error(`"Draft a follow-up" sent Kith ATS ${JSON.stringify(asked)}.`);
+  await page.waitFor(`!!${draftOn(WHO)}?.innerText.includes("pretend follow-up")`);
+  const drafted = world.drafts[0];
+  await page.evaluate(`${cardOf(WHO)}.scrollIntoView({ block: "center" })`);
+  await shot("to-contact-draft", { full: false });
+  from = world.sent.length;
+  await pressOn(page, WHO, "LinkedIn sent");
+  const [message, sent] = await sentSince(page, world, from, ["LogTouch", "ReviewDraft"]);
+  if (message.channel !== "LINKEDIN" || sent.outreachDraftId !== drafted.id || sent.status !== "SENT" || drafted.status !== "SENT") throw new Error(`"LinkedIn sent" with a LinkedIn draft showing sent Kith ATS ${JSON.stringify([message, sent])}, and the draft is ${drafted.status}.`);
+  await page.waitFor(`${cardOf(WHO)}.hasAttribute("data-done") && !${draftOn(WHO)}`);
+  from = world.sent.length;
+  await page.evaluate(`${cardOf(WHO)}.querySelector("[data-slot=record-activity-undo] button").click()`);
+  const [, back] = await sentSince(page, world, from, ["UndoTouch", "ReviewDraft"]);
+  if (back.outreachDraftId !== drafted.id || back.status !== "DRAFT" || drafted.status !== "DRAFT") throw new Error(`Undo should put the draft back to waiting: Kith ATS was sent ${JSON.stringify(back)}, and the draft is ${drafted.status}.`);
+  await page.waitFor(`!${cardOf(WHO)}.hasAttribute("data-done") && !!${draftOn(WHO)}?.innerText.includes("pretend follow-up")`);
+  from = world.sent.length;
+  await pressOn(page, WHO, "Dismiss draft");
+  const [dismissed] = await sentSince(page, world, from, ["ReviewDraft"]);
+  if (dismissed.outreachDraftId !== drafted.id || dismissed.status !== "DISMISSED" || drafted.status !== "DISMISSED") throw new Error(`"Dismiss draft" sent Kith ATS ${JSON.stringify(dismissed)}.`);
+  await page.waitFor(`!${draftOn(WHO)}`);
+  // A do-not-message rule set since the list was read: Kith ATS refuses the draft, and the page says why in plain words.
+  const stored = world.drafts.length;
+  world.restrictions.push({ id: "r_check", person: { id: "person_c_2" }, company: null });
+  await pressOn(page, "Tom Okafor", "Draft a follow-up");
+  await page.waitForText("Tom Okafor is under a do-not-message rule, so nothing was drafted.");
+  world.restrictions = world.restrictions.filter(rule => rule.id !== "r_check");
+  if ((await page.evaluate(`!!${draftOn("Tom Okafor")}`)) || world.drafts.length !== stored) throw new Error("A draft was written for someone under a do-not-message rule.");
   await page.evaluate(`[...${cardOf("Aisha Bello")}.querySelectorAll("button")].find(button => button.innerText.includes("Set next step")).click()`);
   await page.type("#next-step", "Call about the offer");
   await page.evaluate(`(() => { const box = document.querySelector("#next-step-day"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(box, "2031-03-04"); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -175,13 +232,23 @@ async function toContact({ page, shot, phone, world, job }) {
   // A step planned for a later day takes her off the list.
   await page.waitFor(`!${cardOf("Aisha Bello")}`);
   Object.assign(world.people.find(p => p.id === "p_6"), { nextAction: null, nextActionDueAt: null, version: "v1" });
-  console.log("To contact lists who is due and why; an email logged in one press was taken back, and a later step took someone off the list");
+  // A drafts read that fails: the page says so, shows no draft, and still lists everyone.
+  world.draftsDown = true;
+  await page.goto(`${base}/to-contact`);
+  await page.waitForText("Could not load the drafts waiting for these people.");
+  const listed = await page.evaluate(`document.querySelectorAll("${FOLLOW_UP}").length`);
+  world.draftsDown = false;
+  if (listed !== due.length || (await page.evaluate(`!!document.querySelector("[data-slot=record-follow-up-draft]")`))) throw new Error(`With the drafts unread, To contact lists ${listed} people, not ${due.length} without a draft.`);
+  await shot("to-contact-drafts-unread", { full: false });
+  console.log("To contact lists who is due and why; an email logged in one press was taken back; a follow-up was drafted, marked sent by a LinkedIn press, put back by Undo and dismissed; a later step took someone off the list; and the list still loads when its drafts cannot be read");
 }
 async function toContactClients({ page, phone, world }) {
   if (!world) return;
   const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
   // Not the lead nobody has contacted, and not the one under a do-not-message rule.
   if (names.length !== 2 || !names.includes("Wilhelmina Featherstonehaugh-Cholmondeley") || !names.includes("Ines Marchetti")) throw new Error(`Clients to contact lists ${JSON.stringify(names)}, not the two who are due.`);
+  // The LinkedIn follow-up waiting for a lead's contact shows on her card, and nobody else has one.
+  if (!(await page.evaluate(`!!${draftOn("Wilhelmina Featherstonehaugh-Cholmondeley")}?.innerText.includes("how I work and what I charge")`)) || (await page.evaluate(`!!${draftOn("Ines Marchetti")}`))) throw new Error("Clients to contact does not show the follow-up draft waiting on a lead, on its own contact's card alone.");
   if (phone) return;
   await page.evaluate(`[...${cardOf("Ines Marchetti")}.querySelectorAll("button")].find(button => button.innerText.includes("Called")).click()`);
   const logged = await sentBy(page, world, "LogTouch");

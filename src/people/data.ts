@@ -387,7 +387,10 @@ export async function loadStoredDrafts(placeId: string) {
   return (await gql<{ jobCandidate: { outreachDrafts: { edges: { node: StoredDraft }[] } } | null }>(
     `query StoredDrafts($id: ID!) { jobCandidate(id: $id) { id outreachDrafts(first: 20) { edges { node { id channel subject body status } } } } }`, { id: placeId })).jobCandidate?.outreachDrafts.edges.map(edge => edge.node) ?? [];
 }
-/** Marks a stored draft approved, sent or dismissed. Nothing is sent by Kith ATS. */
-export async function reviewDraft(outreachDraftId: string, status: "APPROVED" | "SENT" | "DISMISSED") {
+/**
+ * Marks a stored draft approved, sent or dismissed. Nothing is sent by Kith ATS. `DRAFT` puts a follow-up that was
+ * sent or dismissed back to waiting (src/pages/toContact/), which Kith ATS refuses while another one waits.
+ */
+export async function reviewDraft(outreachDraftId: string, status: "APPROVED" | "SENT" | "DISMISSED" | "DRAFT") {
   await gql(`mutation ReviewDraft($input: ReviewOutreachDraftInput!) { reviewOutreachDraft(input: $input) { outreachDraft { id status } } }`, { input: { outreachDraftId, status } });
 }

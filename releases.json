@@ -2,6 +2,19 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.4.0",
+      "date": "2026-12-13",
+      "title": "Kith drafts your follow-ups",
+      "changes": [
+        "On To contact, \"Draft a follow-up\" asks Kith to write the next message to that person. It uses why they are on the list and how you last reached them.",
+        "The draft shows on the person's card with a Copy. An email draft has its subject and an email version too.",
+        "A draft you asked for earlier is still on the card when you come back. Each card shows only the draft about its own job or lead.",
+        "Press \"LinkedIn sent\" or \"Email sent\" after sending a draft written for that channel, and the draft is marked as sent. Undo puts it back.",
+        "\"Dismiss draft\" sets one aside. \"Copy draft prompt\" is still there if you would rather write it in Claude or ChatGPT.",
+        "Nobody under a do-not-message rule gets a draft. Nothing is sent from the app: you copy the message and send it yourself."
+      ]
+    },
+    {
       "version": "1.3.0",
       "date": "2026-12-13",
       "title": "To contact cards like every other card",
