@@ -11,8 +11,12 @@
 //   Clients     the people on open leads, once somebody has been in touch.
 //               A lead nobody has contacted yet is on the Leads board, which
 //               says "Send the first message".
-import { allPages, gql, type Connection } from "../../api";
-import type { Person } from "../../people/data";
+//
+// Beside each list, one read of the follow-up drafts still waiting
+// (`outreachDrafts`), so a card shows the one Kith ATS wrote for its person
+// about the job or lead the card would draft for.
+import { allPages, ApiError, gql, type Connection } from "../../api";
+import { reviewDraft, type Person } from "../../people/data";
 import { STAGES, stageLabel, type Stage } from "../../stages";
 import { dayOf, LAST_CONTACT, logTouch, undoTouch, type LastContact, type Said } from "../activity/data";
 import { DEAL_STAGES, dealStageLabel, isOpen, loadLeads, loadRestricted, logOnLead, roleOf, takeBack, updateLead, type Lead } from "../leads/data";
@@ -35,6 +39,12 @@ export interface ToContact {
   log: (said: Said) => Promise<() => Promise<unknown>>;
   /** What "Open" opens: the person on their job, or the lead. */
   opens: { candidate: Person; job: { id: string; title: string } } | { leadId: string };
+  /**
+   * What "Draft a follow-up" asks Kith ATS to write about: the person, and
+   * their place on the job they are furthest along on, or the lead. Null for
+   * a candidate Kith ATS has linked to no person yet, who cannot be drafted to.
+   */
+  draftFor: { personId: string; jobCandidateId?: string; opportunityId?: string } | null;
 }
 type Ranked = ToContact & { rank: number };
 /** The furthest along first, then the longest without contact. Never contacted counts as longest. */
@@ -110,6 +120,7 @@ export async function loadCandidatesToContact(): Promise<{ rows: ToContact[]; is
       step: holder.step, saveStep: (text, day) => saveNextAction(holder.row, text, day),
       log: async said => { const touchId = await logTouch({ candidateId: candidate.id, jobId: first.job.id, ...said }); return () => undoTouch(touchId); },
       opens: { candidate, job: first.job },
+      draftFor: candidate.person ? { personId: candidate.person.id, jobCandidateId: first.id } : null,
     }];
   });
   return { rows: inOrder(rows), isPartial: lists.some(list => list.length >= MOST) };
@@ -146,13 +157,92 @@ export async function loadClientsToContact(): Promise<{ rows: ToContact[]; isPar
       step: holder.step, saveStep: (text, day) => updateLead(holder.lead.id, { nextStep: text, nextStepDate: text ? day : null }),
       log: async said => { const done = await logOnLead(on[0].lead, id, said); return () => takeBack(done); },
       opens: { leadId: on[0].lead.id },
+      draftFor: { personId: id, opportunityId: on[0].lead.id },
     }];
   });
   return { rows: inOrder(rows), isPartial };
 }
 
+// ─── FOLLOW-UP DRAFTS ───────────────────────────────────────────────────────
+// Kith ATS drafts the next message to someone when asked (`draftFollowUp`) and
+// keeps it. A card shows the one waiting for its person about the same place
+// on a job, or the same lead, that the card drafts for: a draft about another
+// of their jobs is not this card's to show or settle. This app writes no
+// message itself, and nothing sends one.
+
+/** A stored follow-up still waiting to be used, as a card shows it. */
+export interface FollowUpDraft {
+  id: string; personId: string;
+  channel: "EMAIL" | "LINKEDIN" | "SMS" | "WHATSAPP";
+  subject: string | null; body: string; generatedAt: string;
+}
+interface DraftRow extends Omit<FollowUpDraft, "personId"> { person: { id: string } | null; jobCandidate?: { id: string } | null; opportunity?: { id: string } | null }
+const DRAFT = `id channel subject body generatedAt person { id }`;
+/** The most waiting drafts one list reads: one request, the newest first. */
+const MOST_DRAFTS = 200;
+
+/** What a draft is to and about, as one key: the person with the place on a job, or with the lead. */
+export const draftKey = (of: NonNullable<ToContact["draftFor"]>) => `${of.personId}|${of.jobCandidateId ? `place:${of.jobCandidateId}` : `lead:${of.opportunityId ?? ""}`}`;
+
+/** The waiting follow-ups, the newest for each person and context (`draftKey`). One request. */
+export async function loadFollowUpDrafts(): Promise<Map<string, FollowUpDraft>> {
+  const { outreachDrafts } = await gql<{ outreachDrafts: { edges: { node: DraftRow }[] } }>(
+    `query FollowUpDrafts($first: Int!) { outreachDrafts(filter: { statuses: [DRAFT], kinds: [FOLLOW_UP] }, first: $first) { edges { node { ${DRAFT} jobCandidate { id } opportunity { id } } } } }`, { first: MOST_DRAFTS });
+  const drafts = new Map<string, FollowUpDraft>();
+  // Newest first, as Kith ATS lists them: the first one found for a context is the one shown.
+  for (const { node: { person, jobCandidate, opportunity, ...draft } } of outreachDrafts.edges) {
+    if (!person || (!jobCandidate && !opportunity)) continue;
+    const key = draftKey({ personId: person.id, jobCandidateId: jobCandidate?.id, opportunityId: opportunity?.id });
+    if (!drafts.has(key)) drafts.set(key, { ...draft, personId: person.id });
+  }
+  return drafts;
+}
+
+/** The channel a follow-up is drafted for: the one they were last in contact on, LinkedIn when there is none or it was a call or a meeting. */
+export function draftChannel(last: LastContact | null): FollowUpDraft["channel"] {
+  switch (last?.channel) {
+    case "EMAIL": return "EMAIL";
+    case "WHATSAPP": return "WHATSAPP";
+    case "TEXT": return "SMS";
+    default: return "LINKEDIN";
+  }
+}
+
+/** The longest reason Kith ATS keeps on a draft. */
+const MOST_REASON = 300;
+
+/**
+ * Asks Kith ATS to draft the next message to a card's person, and answers the
+ * stored draft. It takes the place of the one that was waiting. Throws in
+ * words the page shows.
+ */
+export async function draftFollowUp(row: Pick<ToContact, "draftFor" | "reason" | "last" | "name">): Promise<FollowUpDraft> {
+  if (!row.draftFor) throw new Error(`${row.name} has no record to draft to yet.`);
+  try {
+    const { draft: { person, ...draft } } = (await gql<{ draftFollowUp: { draft: DraftRow } }>(
+      `mutation DraftFollowUp($input: DraftFollowUpInput!) { draftFollowUp(input: $input) { draft { ${DRAFT} } } }`,
+      { input: { ...row.draftFor, channel: draftChannel(row.last), reason: row.reason.text.slice(0, MOST_REASON) } })).draftFollowUp;
+    return { ...draft, personId: person?.id ?? row.draftFor.personId };
+  } catch (caught) {
+    const code = caught instanceof ApiError ? caught.code : undefined;
+    if (code === "RESTRICTION_IN_FORCE") throw new Error(`${row.name} is under a do-not-message rule, so nothing was drafted.`);
+    if (code === "RATE_LIMITED") throw new Error("That's a lot of drafts for one hour. Try again a little later.");
+    throw new Error(`Could not draft a follow-up for ${row.name}. Try again in a minute.`);
+  }
+}
+
+/** Marks a draft as sent, or dismisses it, so it stops waiting on its card; `DRAFT` puts one that was settled back to waiting. */
+export const settleDraft = (draft: Pick<FollowUpDraft, "id">, status: "SENT" | "DISMISSED" | "DRAFT") => reviewDraft(draft.id, status);
+
+/** A list as the page reads it: who is on it, and the waiting drafts by person and context (`draftKey`). */
+export async function loadToContact(list: "candidates" | "clients") {
+  // A list whose drafts could not be read is still shown, without them, and the page says so.
+  const [read, drafts] = await Promise.all([list === "clients" ? loadClientsToContact() : loadCandidatesToContact(), loadFollowUpDrafts().catch(() => null)]);
+  return { ...read, drafts: drafts ?? new Map<string, FollowUpDraft>(), isMissingDrafts: !drafts };
+}
+
 // ─── A PROMPT FOR A DRAFT ───────────────────────────────────────────────────
-/** What to paste into Claude or ChatGPT for a first draft to this person. This app writes and sends nothing itself. */
+/** What to paste into Claude or ChatGPT for a draft to this person, for a recruiter who would rather write it there. */
 export function draftPrompt(row: ToContact, list: "candidates" | "clients") {
   const who = [row.name, [row.title, row.company].filter(Boolean).join(" at ")].filter(Boolean).join(", ");
   const about = row.about.map(one => `${one.title} (${one.stage})`).join("; ");

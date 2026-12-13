@@ -5,11 +5,17 @@
 //
 // A press logs what you just did, and the card then says so with an Undo; it
 // leaves the list when the screen is next read. "Set next step" plans a later
-// day, which takes someone off until then. "Copy draft prompt" is for Claude
-// or ChatGPT. Nothing here writes or sends a message.
+// day, which takes someone off until then.
+//
+// "Draft a follow-up" asks Kith ATS to write the next message to someone and
+// keep it; the card shows the draft waiting for its person, about the job or
+// lead it drafts for, over a Copy. Logging a message on the draft's own
+// channel ("LinkedIn sent" with a LinkedIn draft) marks it sent, and the Undo
+// puts it back. "Copy draft prompt" is for Claude or ChatGPT. This app writes
+// no message itself, and nothing here sends one.
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { CalendarClock, ListTodo } from "lucide-react";
+import { CalendarClock, ListTodo, PenLine, X } from "lucide-react";
 import { RecordActivityUndo } from "@recruiteros/recruit-ui/recruit/record-activity-actions";
 import { RecordFollowUpCard } from "@recruiteros/recruit-ui/recruit/record-follow-up";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
@@ -31,7 +37,7 @@ import { LogDialog } from "../activity/LogDialog";
 import { QuickLog } from "../activity/touches";
 import { HAS_CLIENTS } from "../Jobs";
 import { channelsOf } from "../leads/LeadDialog";
-import { draftPrompt, loadCandidatesToContact, loadClientsToContact, type ToContact } from "./data";
+import { draftFollowUp, draftKey, draftPrompt, loadToContact, settleDraft, type FollowUpDraft, type ToContact } from "./data";
 
 type List = "candidates" | "clients";
 /** What was logged from a card, until the list is read again: what to say, and how to take it back. */
@@ -55,26 +61,71 @@ export function ToContactPage() {
 
 function People({ list }: { list: List }) {
   const navigate = useNavigate();
-  const { data, error, loading, reload } = useLoad(list === "clients" ? loadClientsToContact : loadCandidatesToContact, [list]);
+  const { data, error, loading, reload } = useLoad(() => loadToContact(list), [list]);
   const [done, setDone] = useState<Record<string, Done>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [planning, setPlanning] = useState<ToContact | null>(null);
   const [replying, setReplying] = useState<ToContact | null>(null);
   const [open, setOpen] = useState<ToContact | null>(null);
+  /** The drafts written or settled since the list was read, by card: null once one is sent or dismissed. */
+  const [redrafted, setRedrafted] = useState<Record<string, FollowUpDraft | null>>({});
+  /** The cards a draft is being written for: several can be asked for at once. */
+  const [drafting, setDrafting] = useState<ReadonlySet<string>>(new Set());
+  const draftOf = (row: ToContact): FollowUpDraft | null =>
+    row.id in redrafted ? redrafted[row.id] : ((row.draftFor && data?.drafts.get(draftKey(row.draftFor))) || null);
 
-  /** Logs it and marks the card. The list is not read again, so the card and its Undo stay where they are. */
-  async function log(row: ToContact, said: Said, text: string) {
+  /**
+   * Logs it and marks the card. The list is not read again, so the card and its Undo stay where they are.
+   * `draft` is the one showing when the press was made: a message sent on the draft's own channel is the draft sent, and the Undo puts it back.
+   */
+  async function log(row: ToContact, said: Said, text: string, draft: FollowUpDraft | null = null) {
     const undo = await row.log(said);
-    setDone(held => ({ ...held, [row.id]: { text, undo: async () => { await undo(); setDone(({ [row.id]: _, ...rest }) => rest); } } }));
+    const sentDraft = draft && said.direction === "OUTGOING" && draft.channel === said.channel && (await settle(row, draft, "SENT")) ? draft : null;
+    setDone(held => ({ ...held, [row.id]: { text, undo: async () => { await undo(); setDone(({ [row.id]: _, ...rest }) => rest); if (sentDraft) await putBack(row, sentDraft); } } }));
   }
   /** One press: it happened just now, from you to them. */
   async function logNow(row: ToContact, channel: Channel) {
     setProblem(null);
-    try { await log(row, { channel, direction: "OUTGOING", once: crypto.randomUUID() }, `Logged: ${CHANNELS[channel].toLowerCase()} to ${row.name}`); }
+    // Read before the request: the card may be drawn again, with another draft, while it is away.
+    const showing = draftOf(row);
+    try { await log(row, { channel, direction: "OUTGOING", once: crypto.randomUUID() }, `Logged: ${CHANNELS[channel].toLowerCase()} to ${row.name}`, showing); }
     catch (caught) { setProblem(`That may not have been logged for ${row.name}: look at their activity before you press again. ${caught instanceof Error ? caught.message : ""}`); }
   }
+  /** Asks Kith ATS for the next message to them. It takes the place of the draft that was waiting. */
+  async function draftFor(row: ToContact) {
+    setProblem(null);
+    setDrafting(held => new Set(held).add(row.id));
+    try {
+      const draft = await draftFollowUp(row);
+      setRedrafted(held => ({ ...held, [row.id]: draft }));
+    } catch (caught) {
+      setProblem(caught instanceof Error ? caught.message : `Could not draft a follow-up for ${row.name}.`);
+    } finally {
+      setDrafting(held => { const next = new Set(held); next.delete(row.id); return next; });
+    }
+  }
+  /** Marks the card's draft sent, or dismisses it: either way it stops showing. Answers whether it was done. */
+  async function settle(row: ToContact, draft: FollowUpDraft, status: "SENT" | "DISMISSED"): Promise<boolean> {
+    try {
+      await settleDraft(draft, status);
+      setRedrafted(held => ({ ...held, [row.id]: null }));
+      return true;
+    } catch {
+      setProblem(status === "SENT" ? `The draft for ${row.name} could not be marked as sent.` : `The draft for ${row.name} could not be dismissed. Try again.`);
+      return false;
+    }
+  }
+  /** The message was not sent after all: its draft waits again, unless a newer one has taken its place. */
+  async function putBack(row: ToContact, draft: FollowUpDraft) {
+    try {
+      await settleDraft(draft, "DRAFT");
+      setRedrafted(held => ({ ...held, [row.id]: draft }));
+    } catch {
+      setProblem(`The draft for ${row.name} stays marked as sent: it could not be put back.`);
+    }
+  }
   /** Read again once nothing on screen is waiting on an Undo. */
-  const refresh = async () => { setDone({}); await reload(); };
+  const refresh = async () => { setDone({}); setRedrafted({}); await reload(); };
 
   if (loading && !data) return <Skeleton preset="panel" radius="xl" />;
   if (error && !data) return <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>;
@@ -82,6 +133,7 @@ function People({ list }: { list: List }) {
   return (
     <Stack gap="md" className="max-w-3xl">
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
+      {data?.isMissingDrafts ? <Alert variant="destructive"><AlertDescription>Could not load the drafts waiting for these people. Refresh to see them.</AlertDescription></Alert> : null}
       {problem ? <Alert variant="destructive"><AlertDescription>{problem}</AlertDescription></Alert> : null}
       {data?.isPartial ? <Alert><AlertDescription>There are more people than this list reads, so some are missing. Work through these and it fills up again.</AlertDescription></Alert> : null}
       {rows.length === 0 ? (
@@ -92,6 +144,8 @@ function People({ list }: { list: List }) {
       {rows.map(row => {
         const said = row.last?.touch?.body?.trim();
         const logged = done[row.id];
+        const draft = draftOf(row);
+        const isDrafting = drafting.has(row.id);
         return (
           <RecordFollowUpCard
             key={row.id}
@@ -104,10 +158,21 @@ function People({ list }: { list: List }) {
             messages={row.last && said ? [{ id: row.last.touch!.id, label: lastContactLine(row.last), when: <When value={row.last.occurredAt} size="xs" tone="muted" />, body: said }] : undefined}
             lastContact={row.last && !said ? <>{lastContactLine(row.last)}, <When value={row.last.occurredAt} size="sm" tone="muted" /></> : undefined}
             channels={channelsOf(row)}
+            // The follow-up waiting for them, whole over its Copy. An email's subject sits with its email version.
+            draft={draft ? {
+              title: "Draft",
+              when: <When value={draft.generatedAt} size="xs" tone="muted" />,
+              message: draft.body,
+              ...(draft.channel === "EMAIL" && draft.subject ? { subject: draft.subject, email: draft.body } : {}),
+            } : undefined}
             // The row saying what they are on is named for what it is: a candidate's job, or the lead a client's contact is on.
             labels={{ about: list === "clients" ? "Lead" : "Job" }}
             actions={<>
               <Button size="sm" variant="quiet" onClick={() => setPlanning(row)}><CalendarClock />Set next step</Button>
+              {row.draftFor ? (
+                <Button size="sm" variant="quiet" disabled={isDrafting} aria-busy={isDrafting} onClick={() => void draftFor(row)}><PenLine />{isDrafting ? "Drafting…" : "Draft a follow-up"}</Button>
+              ) : null}
+              {draft ? <Button size="sm" variant="quiet" disabled={isDrafting} onClick={() => void settle(row, draft, "DISMISSED")}><X />Dismiss draft</Button> : null}
               <CopyButton size="sm" variant="quiet" text={draftPrompt(row, list)} label="Copy draft prompt" copiedLabel="Copied" resetAfter={4000} />
             </>}
             log={<QuickLog onLog={channel => logNow(row, channel)} onReply={() => setReplying(row)} />}
