@@ -10,6 +10,7 @@ import { allPages, gql, type Connection } from "../../api";
 import type { Grade } from "../../grades";
 import type { Availability, Person, Teammate } from "../../people/data";
 import type { Stage } from "../../stages";
+import { LAST_CONTACT, type LastContact } from "../activity/data";
 
 /** The most people the Rolodex shows at once. Search or filter to reach the rest. */
 export const LIMIT = 200;
@@ -28,7 +29,10 @@ export interface RolodexPerson extends Person {
   availability: Availability; availabilityFollowUpOn: string | null;
   /** A note kept on the person themselves. */
   notes: string | null;
-  lastCallAt: string | null; lastCallTitle: string | null;
+  /** The last message, call or meeting with them, a "contacted via" mark on a job, or a recorded call. Null when there has been none. */
+  lastContact: LastContact | null;
+  /** The person they are in Kith ATS, when it has linked one: whether they are a client's contact too, and whose. */
+  person: { isClientContact: boolean; company: { relationship: "CLIENT" | "LEAD" | null } | null } | null;
   /** The company record they work at today, when Kith ATS has matched one: signals about it are theirs too. */
   currentEmployer: { id: string } | null;
   places: CardPlace[];
@@ -36,7 +40,7 @@ export interface RolodexPerson extends Person {
 }
 
 const PERSON = `id name currentTitle currentCompany location email phone linkedinUrl photoUrl bannerUrl isEmailVerified favouritedAt
-  availability availabilityFollowUpOn notes lastCallAt lastCallTitle currentEmployer { id }`;
+  availability availabilityFollowUpOn notes currentEmployer { id } ${LAST_CONTACT} person { isClientContact company { relationship } }`;
 const PEOPLE = `query Rolodex($filter: CandidateFilter!, $first: Int!) { candidates(filter: $filter, first: $first) { edges { node { ${PERSON} } } } }`;
 const ONE = `query RolodexPerson($id: ID!) { candidate(id: $id) { ${PERSON} } }`;
 const PLACES = `query RolodexPlaces($ids: [ID!]!, $after: String) {

@@ -38,6 +38,14 @@ screening rules and outreach tone, which are set in Kith ATS.
 **Clients** (for an agency) is every client and lead: contacts, the jobs you
 are filling for them and, with the go-to-market module, their pitch pages.
 
+**Leads** (for an agency) is the companies you are trying to win, as a board
+from not contacted to done: who is hiring, what to do next, and the last
+contact with them.
+
+**To contact** is who to write to or call today, and why: they wrote last, a
+step you planned is due, or it has been three days. One press logs what you
+did. Nothing is sent from the app.
+
 The first thing you see after signing in is a call-out headed "Don't request
 it. Build it." It is the answer to "what do I do
 now?": see "Your first change" below.

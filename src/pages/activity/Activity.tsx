@@ -4,10 +4,9 @@
 // inbox and never logged or brought in by a connection is not here. Something
 // logged by hand in this app has an Undo under it.
 import { useEffect, useState } from "react";
-import { CalendarDays, Mail, MessageSquare, Phone, Plus } from "lucide-react";
-import { CandidateActivityTimeline } from "@recruiteros/recruit-ui/recruit/candidate-activity-timeline";
+import { Plus } from "lucide-react";
 import { CandidateFilterChips } from "@recruiteros/recruit-ui/recruit/candidate-filter-chips";
-import { RecordActivityUndo } from "@recruiteros/recruit-ui/recruit/record-activity-actions";
+import { RecordTouchTimeline } from "@recruiteros/recruit-ui/recruit/record-touch-timeline";
 import { Alert, AlertDescription } from "@epicbagel/saas-kit/primitives/alert";
 import { Button } from "@epicbagel/saas-kit/primitives/button";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
@@ -16,16 +15,14 @@ import { PageShell } from "@epicbagel/saas-kit/primitives/page-shell";
 import { Stack } from "@epicbagel/saas-kit/primitives/stack";
 import { StatsStrip } from "@epicbagel/saas-kit/primitives/stats-strip";
 import { useLoad } from "../../api";
-import { BY_HAND, CHANNELS, dayOf, loadActivity, undoTouch, type Channel, type Logged } from "./data";
+import { CHANNELS, loadActivity, undoTouch, type Channel, type Logged } from "./data";
 import { LogDialog } from "./LogDialog";
+import { touchItems } from "./touches";
 
 const PERIODS = [{ value: "1", label: "Today" }, { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }];
-const ICON: Record<Channel, typeof Mail> = { CALL: Phone, EMAIL: Mail, LINKEDIN: MessageSquare, MEETING: CalendarDays, TEXT: MessageSquare, WHATSAPP: MessageSquare };
 const NOBODY = "nobody";
 const PAGE = 100;
 
-/** What happened and with whom, as a row's title. */
-const titleOf = (row: Logged) => `${CHANNELS[row.channel] ?? "Message"} ${row.channel === "MEETING" ? "with" : row.direction === "INCOMING" ? "from" : "to"} ${row.person.name}`;
 /** Who logged it, as the filter names them. A message a connection brought in often has nobody's name on it. */
 const whoOf = (row: Logged) => (row.author ? { value: row.author.id, label: row.author.name } : row.authorName ? { value: `name:${row.authorName}`, label: row.authorName } : { value: NOBODY, label: "No name recorded" });
 
@@ -42,10 +39,6 @@ export function ActivityPage() {
   const theirs = (data?.rows ?? []).filter(row => !who || whoOf(row).value === who);
   const shown = theirs.filter(row => !channel || row.channel === channel);
   const sent = (...channels: Channel[]) => theirs.filter(row => row.direction === "OUTGOING" && channels.includes(row.channel)).length;
-  const page = shown.slice(0, limit);
-  const dates = [...new Set(page.map(row => dayOf(row.occurredAt)))];
-  const label = (date: string) => (date === dayOf(new Date()) ? "Today" : new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
-
   return (
     <PageShell width="wide" padding="relaxed">
       <PageHeader title="Activity" description="Calls, messages and meetings logged in Kith ATS."><Button size="sm" onClick={() => setLogging(true)}><Plus />Log activity</Button></PageHeader>
@@ -64,21 +57,11 @@ export function ActivityPage() {
         ) : null}
         <CandidateFilterChips value={channel} onChange={setChannel} allLabel="All" options={Object.entries(CHANNELS).map(([value, text]) => ({ value, label: text.replace(" message", "") }))} />
         {error && !data ? null : (
-          <CandidateActivityTimeline
+          <RecordTouchTimeline
             loading={loading && !data}
             empty={{ title: "Nothing logged", description: "Try a longer time, or log a call or message." }}
-            groups={dates.map(date => ({
-              id: date, label: label(date), count: shown.filter(row => dayOf(row.occurredAt) === date).length,
-              items: page.filter(row => dayOf(row.occurredAt) === date).map(row => ({
-                id: row.id, icon: ICON[row.channel] ?? MessageSquare, iconTone: row.direction === "INCOMING" ? "success" as const : "muted" as const,
-                title: titleOf(row),
-                subtitle: [row.company?.name, row.job?.title, row.author?.name ?? row.authorName].filter(Boolean).join(" · ") || undefined,
-                timestamp: new Date(row.occurredAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
-                body: row.body ?? undefined,
-                // Only what was logged by hand in this app can be taken back here.
-                actions: row.externalSource === BY_HAND ? <RecordActivityUndo subject={titleOf(row)} onUndo={async () => { await undoTouch(row.id); await reload(); }} /> : undefined,
-              })),
-            }))}
+            // Only what was logged by hand in this app can be taken back here.
+            touches={touchItems(shown.slice(0, limit), { named: true, detail: row => [row.company?.name, row.job?.title, row.author?.name ?? row.authorName], onUndo: async row => { await undoTouch(row.id); await reload(); } })}
           />
         )}
         {shown.length > limit ? <Button variant="outline" onClick={() => setLimit(limit + PAGE)}>Show more</Button> : null}

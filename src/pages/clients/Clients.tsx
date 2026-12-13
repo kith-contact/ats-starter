@@ -18,7 +18,7 @@ import { PageShell } from "@epicbagel/saas-kit/primitives/page-shell";
 import { ResourceList } from "@epicbagel/saas-kit/primitives/resource-list";
 import { useLoad } from "../../api";
 import { CompanyLogo } from "../../CompanyLogo";
-import { FormDialog } from "../../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import { When } from "../../When";
 import { CompanyFieldset, NEW_COMPANY } from "./CompanyForm";
 import { addCompany, clientBadge, lastActivity, loadClients, PITCH_STATES, PURSUITS, RELATIONSHIPS, sectorAndPlace, type Client } from "./data";

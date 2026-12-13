@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
 import { NativeSelect } from "@epicbagel/saas-kit/primitives/native-select";
 import { useLoad } from "../api";
-import { FormDialog } from "../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import { loadOpenJobs, transferPlace, type Place } from "./data";
 
 export function TransferDialog({ place, fromJobId, onDone, onClose }: { place: Place; fromJobId: string; onDone: () => void; onClose: () => void }) {

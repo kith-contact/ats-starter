@@ -6,7 +6,7 @@
 // To add a screen: write src/pages/YourScreen.tsx, then add it to SCREENS below.
 import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Activity, BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, LogOut, PhoneCall, type LucideIcon } from "lucide-react";
+import { Activity, BookOpenCheck, Briefcase, Building2, ContactRound, Hammer, Handshake, ListTodo, LogOut, PhoneCall, Target, type LucideIcon } from "lucide-react";
 import { Anchor } from "@epicbagel/saas-kit/primitives/anchor";
 import { AppLayout } from "@epicbagel/saas-kit/primitives/app-layout";
 import {
@@ -33,11 +33,13 @@ import { ClientPage } from "./pages/clients/Client";
 import { ClientsPage } from "./pages/clients/Clients";
 import { PitchEditPage } from "./pages/clients/PitchEdit";
 import { HAS_CLIENTS, JobsPage } from "./pages/Jobs";
+import { LeadsPage } from "./pages/leads/Leads";
 import { JobPage } from "./pages/Job";
 import { PlacementsPage } from "./pages/placements/Placements";
 import { RolodexPage } from "./pages/rolodex/Rolodex";
 import { RulesPage } from "./pages/rules/Rules";
 import { SetupPage } from "./pages/Setup";
+import { ToContactPage } from "./pages/toContact/ToContact";
 import { BuildInClaude, SignsInWithKith, useStartInClaude, VanillaTag } from "./StartInClaude";
 import { HeldBack } from "./HeldBack";
 import { StarterUpdate } from "./StarterUpdate";
@@ -54,6 +56,9 @@ const ALL_SCREENS: { path: string; page: ComponentType; label?: string; icon?: L
   { path: "/clients", page: ClientsPage, label: "Clients", icon: Building2, show: HAS_CLIENTS },
   { path: "/clients/pitches/:pitchId/edit", page: PitchEditPage, show: HAS_CLIENTS },
   { path: "/clients/:companyId/:tab?", page: ClientPage, show: HAS_CLIENTS }, // tab: overview (when left out), contacts, jobs or pitches
+  { path: "/leads", page: LeadsPage, label: "Leads", icon: Target, show: HAS_CLIENTS }, // ?lead=<id> opens one
+  { path: "/to-contact", page: ToContactPage, label: "To contact", icon: ListTodo },
+  { path: "/to-contact/:tab", page: ToContactPage }, // tab: clients (candidates when left out)
   { path: "/activity", page: ActivityPage, label: "Activity", icon: Activity },
   { path: "/calls", page: CallsPage, label: "Calls", icon: PhoneCall, group: "tools" },
   { path: "/rules", page: RulesPage, label: "Rules", icon: BookOpenCheck, group: "tools" },

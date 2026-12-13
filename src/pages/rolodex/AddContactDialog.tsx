@@ -11,7 +11,7 @@ import { ChipTabs } from "@epicbagel/saas-kit/primitives/chip-tabs";
 import { FormField } from "@epicbagel/saas-kit/primitives/field";
 import { FileDropzone } from "@epicbagel/saas-kit/primitives/file-dropzone";
 import { Textarea } from "@epicbagel/saas-kit/primitives/textarea";
-import { FormDialog } from "../../FormDialog";
+import { FormDialog } from "@epicbagel/saas-kit/primitives/form-dialog";
 import { DOCUMENT_TYPES, uploadFile } from "../../upload";
 import { addContact, addContactFromCv } from "./data";
 

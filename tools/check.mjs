@@ -63,6 +63,7 @@ const SCREENS = [
   { name: "job-audit", path: ({ job }) => `/jobs/${job.id}/audit`, ready: "[data-slot=candidate-filter-chips]" },
   { name: "job-from-calls", path: ({ job }) => `/jobs/${job.id}/calls`, ready: PEOPLE_LIST, also: fromCalls },
   { name: "calls", path: "/calls", ready: ".call-card, [data-slot=empty-state], [data-slot=feature-empty-state]", also: calls },
+  { name: "to-contact", path: "/to-contact", ready: "[data-slot=record-follow-up-card], [data-slot=empty-state]", also: toContact },
   { name: "activity", path: "/activity", ready: "[data-slot=candidate-activity-period], [data-slot=empty-state]", also: activity },
   { name: "rules", path: "/rules", ready: "[data-slot=empty-state], [role=tablist]", also: rules },
   { name: "rolodex", path: "/candidates", ready: "[data-slot=candidate-relationship-card], [data-slot=feature-empty-state], [data-slot=empty-state]", also: rolodex },
@@ -72,6 +73,9 @@ const SCREENS = [
     { name: "client-overview", path: ({ client }) => client && `/clients/${client.id}/overview`, ready: "#company-name" },
     { name: "client-contacts", path: ({ client }) => client && `/clients/${client.id}/contacts`, ready: "[role=tablist]", also: clientContacts },
     { name: "client-jobs", path: ({ client }) => client && `/clients/${client.id}/jobs`, ready: "[role=tablist]" },
+    // Leads and the clients to contact (src/pages/leads/, src/pages/toContact/), for the same agency.
+    { name: "leads", path: "/leads", ready: "[data-slot=candidate-pipeline-board]", also: leads },
+    { name: "to-contact-clients", path: "/to-contact/clients", ready: "[data-slot=record-follow-up-card], [data-slot=empty-state]", also: toContactClients },
   ] : []),
   ...(CLIENTS && PITCHES ? [
     { name: "client-pitches", path: ({ client }) => client && `/clients/${client.id}/pitches`, ready: "[role=tablist]", also: clientPitches },
@@ -138,6 +142,102 @@ async function activity({ page, shot, phone, world }) {
   await page.waitFor(`!document.body.innerText.includes("Call to Aisha Bello")`);
   if (world.touches.some(touch => touch.person.id === "person_c_6")) throw new Error("Undo left the call in Kith ATS.");
   console.log("logged a call with someone found by name, it showed in Activity, and Undo took it back");
+}
+
+// To contact (src/pages/toContact/). With `--people`: the list holds who the rule says (they wrote last, a step is overdue,
+// gone quiet) and nobody else, one press logs an email as theirs about the job and the card's Undo takes it back, and
+// "Set next step" saves a step with the place's version.
+const FOLLOW_UP = "[data-slot=record-follow-up-card]";
+const cardOf = name => `[...document.querySelectorAll("${FOLLOW_UP}")].find(card => card.innerText.includes(${JSON.stringify(name)}))`;
+async function toContact({ page, shot, phone, world, job }) {
+  if (!world || phone) return; // the list is checked and the presses run once, at desktop width: by the phone's turn the desktop's checks have ruled people out
+  const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
+  const due = ["Tom Okafor", "Alexandra Whitfield-Montgomery", "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", "Aisha Bello"];
+  if (names.length !== due.length || due.some(name => !names.includes(name))) throw new Error(`To contact lists ${JSON.stringify(names)}, not the four who are due.`);
+  for (const words of ["Reply: they were last in touch", "(due today)", "No contact for 4 days"]) if (!(await page.evaluate(`document.body.innerText.includes(${JSON.stringify(words)})`))) throw new Error(`To contact gives nobody the reason "${words}".`);
+  await page.evaluate(`[...${cardOf("Tom Okafor")}.querySelectorAll("button")].find(button => button.innerText.includes("Email sent")).click()`);
+  const logged = await sentBy(page, world, "LogTouch");
+  if (logged.candidateId !== "c_2" || logged.jobId !== job.id || logged.channel !== "EMAIL" || logged.direction !== "OUTGOING" || !logged.externalId) throw new Error(`"Email sent" sent Kith ATS ${JSON.stringify(logged)}.`);
+  await page.waitFor(`${cardOf("Tom Okafor")}.hasAttribute("data-done")`);
+  await page.evaluate(`${cardOf("Tom Okafor")}.scrollIntoView({ block: "center" })`);
+  await shot("to-contact-logged", { full: false });
+  await page.evaluate(`${cardOf("Tom Okafor")}.querySelector("[data-slot=record-activity-undo] button").click()`);
+  await sentBy(page, world, "UndoTouch");
+  await page.waitFor(`!${cardOf("Tom Okafor")}.hasAttribute("data-done")`);
+  if (world.touches.some(touch => touch.person.id === "person_c_2" && touch.direction === "OUTGOING")) throw new Error("Undo left the email in Kith ATS.");
+  await page.evaluate(`[...${cardOf("Aisha Bello")}.querySelectorAll("button")].find(button => button.innerText.includes("Set next step")).click()`);
+  await page.type("#next-step", "Call about the offer");
+  await page.evaluate(`(() => { const box = document.querySelector("#next-step-day"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(box, "2031-03-04"); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await shot("to-contact-next-step", { full: false });
+  await page.click("Save", "button[type=submit]");
+  const step = await sentBy(page, world, "SetNextStep");
+  if (step.jobCandidateId !== "p_6" || step.expectedVersion !== "v1" || step.nextAction !== "Call about the offer" || !String(step.nextActionDueAt).startsWith("2031-03-0")) throw new Error(`"Set next step" sent Kith ATS ${JSON.stringify(step)}.`);
+  // A step planned for a later day takes her off the list.
+  await page.waitFor(`!${cardOf("Aisha Bello")}`);
+  Object.assign(world.people.find(p => p.id === "p_6"), { nextAction: null, nextActionDueAt: null, version: "v1" });
+  console.log("To contact lists who is due and why; an email logged in one press was taken back, and a later step took someone off the list");
+}
+async function toContactClients({ page, phone, world }) {
+  if (!world) return;
+  const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
+  // Not the lead nobody has contacted, and not the one under a do-not-message rule.
+  if (names.length !== 2 || !names.includes("Wilhelmina Featherstonehaugh-Cholmondeley") || !names.includes("Ines Marchetti")) throw new Error(`Clients to contact lists ${JSON.stringify(names)}, not the two who are due.`);
+  if (phone) return;
+  await page.evaluate(`[...${cardOf("Ines Marchetti")}.querySelectorAll("button")].find(button => button.innerText.includes("Called")).click()`);
+  const logged = await sentBy(page, world, "LogTouch");
+  if (logged.personId !== "person_l_3" || logged.opportunityId !== "op_3" || logged.channel !== "CALL" || logged.direction !== "OUTGOING") throw new Error(`"Called" on a lead's contact sent Kith ATS ${JSON.stringify(logged)}.`);
+  await page.waitFor(`${cardOf("Ines Marchetti")}.hasAttribute("data-done")`);
+  await page.evaluate(`${cardOf("Ines Marchetti")}.querySelector("[data-slot=record-activity-undo] button").click()`);
+  await sentBy(page, world, "UndoTouch");
+  console.log("Clients to contact lists who is due, and a call logged on a lead was taken back");
+}
+
+// Leads (src/pages/leads/). With `--people`: a card opens its lead; a first message logged in one press moves the lead on,
+// and its Undo puts both back; marking one lost asks why; and "New lead" makes the company, the lead and its hiring manager.
+async function leads({ page, shot, phone, world }) {
+  if (!world) return;
+  const DIALOG = "[role=dialog]";
+  await page.waitForText("Send the first message");
+  // A phone shows one stage at a time, so the whole board is read at desktop width.
+  if (!phone) for (const words of ["Do not contact", "Reply: they were last in touch", "Send the agreement", "Lost: Hired in house"]) if (!(await page.evaluate(`document.body.innerText.includes(${JSON.stringify(words)})`))) throw new Error(`The Leads board says "${words}" nowhere.`);
+  await page.click("Tidewater", "[data-slot=lead-card]");
+  await page.waitFor(`document.querySelector("${DIALOG} [data-slot=record-quick-actions]")`);
+  await shot("lead", { full: false });
+  if (phone) return; // the presses run once, at desktop width
+  await page.click("LinkedIn sent", `${DIALOG} button`);
+  await page.waitFor(`document.querySelector("${DIALOG} [data-slot=record-activity-undo]")`);
+  const [touch, moved] = world.sent.slice(-2);
+  if (touch.name !== "LogTouch" || touch.input.personId !== "person_l_1" || touch.input.opportunityId !== "op_1" || touch.input.channel !== "LINKEDIN" || moved.name !== "MoveLead" || moved.input.stage !== "CONTACTED")
+    throw new Error(`A first message on a lead sent Kith ATS ${JSON.stringify([touch, moved])}.`);
+  await shot("lead-logged", { full: false });
+  await page.click("", `${DIALOG} [data-slot=record-activity-undo] button`);
+  await sentBy(page, world, "UndoTouch");
+  const lead = world.leads.find(one => one.id === "op_1");
+  if (lead.stage !== "IDENTIFIED" || world.touches.some(one => one.opportunityId === "op_1")) throw new Error("Undo did not put the lead back as it was.");
+  // Lost asks why, and saves the reason with the move.
+  await page.waitFor(`document.querySelector("#lead-stage").value === "IDENTIFIED" && !document.querySelector("#lead-stage").disabled`);
+  await page.select("#lead-stage", "LOST");
+  await page.type("#lost-reason", "No agencies");
+  await shot("lead-lost", { full: false });
+  await page.click("Mark as lost", "button[type=submit]");
+  const lost = await sentBy(page, world, "MoveLead");
+  if (lost.opportunityId !== "op_1" || lost.stage !== "LOST" || lost.lostReason !== "No agencies") throw new Error(`Marking a lead lost sent Kith ATS ${JSON.stringify(lost)}.`);
+  Object.assign(lead, { stage: "IDENTIFIED", lostReason: null });
+  await page.goto(`${base}/leads`);
+  await page.waitFor(`document.querySelector("[data-slot=lead-card]")`);
+  await page.click("New lead", "button");
+  await page.type("#lead-company", "Portside Systems");
+  await page.type("#lead-role", "Head of Partnerships");
+  await page.type("#lead-name", "Dana Whitlock");
+  await shot("lead-new", { full: false });
+  await page.click("Add lead", "button[type=submit]");
+  await page.waitFor(`document.querySelector("${DIALOG} [data-slot=record-quick-actions]")`); // the new lead, opened
+  const made = world.sent.slice(-4).map(one => one.name).join();
+  if (made !== "LeadCompany,CreateLead,LeadContact,PutOnLead") throw new Error(`"New lead" made ${made}.`);
+  const added = world.leads.at(-1);
+  if (added.name !== "Head of Partnerships at Portside Systems" || added.contacts[0]?.role !== "HIRING_MANAGER") throw new Error(`The new lead reached Kith ATS as ${JSON.stringify(added)}.`);
+  world.leads.pop();
+  console.log("opened a lead, logged a first message that moved it on and took both back, marked one lost with a reason, and added a lead with its hiring manager");
 }
 
 async function placements({ page, shot, phone, world }) {

@@ -3,11 +3,42 @@
 // person view's Activity tab), people by name to log one with, logging one and
 // taking one back. Nothing here sends anything: a touch is a record that
 // something happened.
+import { recordTouchTitle, type RecordTouchChannel, type RecordTouchDirection } from "@recruiteros/recruit-ui/recruit/record-touch-timeline";
 import { allPages, gql, type Connection } from "../../api";
 
 export type Channel = "CALL" | "EMAIL" | "LINKEDIN" | "MEETING" | "TEXT" | "WHATSAPP";
 export type Direction = "INCOMING" | "OUTGOING";
 export const CHANNELS: Record<Channel, string> = { CALL: "Call", EMAIL: "Email", LINKEDIN: "LinkedIn message", MEETING: "Meeting", TEXT: "Text message", WHATSAPP: "WhatsApp message" };
+
+/**
+ * The last time anyone was in contact with someone, as Kith ATS works it out: the latest message, call or meeting
+ * logged with them, a "contacted via" mark on a job, or a recorded call. Notes and stage moves are not contact.
+ */
+export interface LastContact {
+  occurredAt: string;
+  /** A logged message, call or meeting; a mark on a job with no message saved; or a call a recorder brought in. */
+  source: "TOUCH" | "CONTACT_MARK" | "CALL";
+  direction: Direction | null; channel: Channel | null;
+  /** True when they wrote or called last, so an answer may be owed. */
+  isAwaitingReply: boolean;
+  /** What was said, when the last contact is a logged one. */
+  touch?: { id: string; body: string | null } | null;
+}
+export const LAST_CONTACT = `lastContact { occurredAt source direction channel isAwaitingReply touch { id body } }`;
+
+// Recruit UI's timeline and log form take a channel and a direction in lower
+// case ("email", "in"); Kith ATS gives and takes them as above.
+export const channelShown = (channel: Channel) => channel.toLowerCase() as RecordTouchChannel;
+export const directionShown = (direction: Direction): RecordTouchDirection => (direction === "INCOMING" ? "in" : "out");
+export const channelStored = (channel: RecordTouchChannel) => channel.toUpperCase() as Channel;
+export const directionStored = (direction: RecordTouchDirection): Direction => (direction === "in" ? "INCOMING" : "OUTGOING");
+
+/** The last contact in a few words: "Email from them", "Call to them", "Marked as contacted", "Recorded call". */
+export function lastContactLine(last: LastContact) {
+  if (last.source === "CALL") return "Recorded call";
+  if (last.source === "CONTACT_MARK" || !last.channel || !last.direction) return "Marked as contacted";
+  return recordTouchTitle({ channel: channelShown(last.channel), direction: directionShown(last.direction) });
+}
 
 export interface Logged {
   id: string; channel: Channel; direction: Direction; occurredAt: string; body: string | null;
@@ -69,18 +100,23 @@ export interface ToLog {
   personId?: string; candidateId?: string;
   /** The job it was about, when it was about one. */
   jobId?: string;
+  /** The lead it belongs to, when it was with someone you are trying to win as a client. */
+  opportunityId?: string;
   channel: Channel; direction: Direction;
   /** When it happened. Left out, it is now. */
   occurredAt?: string; body?: string;
   /** One id for one thing logged. Kith ATS stores the same id once, so a second try after a failure does not log it twice. */
   once: string;
 }
-/** Logs a call, a message or a meeting with someone. */
+/** What a log form holds once it is filled in, or what one press says: the rest of `ToLog` is who it was with. */
+export type Said = Pick<ToLog, "channel" | "direction" | "occurredAt" | "body" | "once">;
+/** Logs a call, a message or a meeting with someone, and answers with the new entry's id (to take it back with). */
 export async function logTouch({ once, body, ...touch }: ToLog) {
   const authorId = await myId();
-  await gql(`mutation LogTouch($input: RecordTouchInput!) { recordTouch(input: $input) { wasCreated touch { id } } }`, {
+  const { recordTouch } = await gql<{ recordTouch: { touch: { id: string } } }>(`mutation LogTouch($input: RecordTouchInput!) { recordTouch(input: $input) { wasCreated touch { id } } }`, {
     input: { ...touch, ...(body?.trim() ? { body: body.trim() } : {}), ...(authorId ? { authorId } : {}), externalSource: BY_HAND, externalId: once },
   });
+  return recordTouch.touch.id;
 }
 
 /** Takes back something logged by hand. Only what this app logged (`BY_HAND`) is offered: a connection's messages are not this app's to remove. */
