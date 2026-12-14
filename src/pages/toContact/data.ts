@@ -12,15 +12,24 @@
 //               A lead nobody has contacted yet is on the Leads board, which
 //               says "Send the first message".
 //
-// Beside each list, one read of the follow-up drafts still waiting
-// (`outreachDrafts`), so a card shows the one Kith ATS wrote for its person
-// about the job or lead the card would draft for.
+// Two things put someone first, above every stage (rule.ts says each):
+//   - on Candidates, someone a client has asked to meet and nobody has
+//     contacted since ("Dana at Northwind wants an introduction"), with or
+//     without a place on a job (`withIntroductions`);
+//   - on Clients, the contacts of a lead whose client opened the people sent
+//     in the last two days, until someone is in touch ("Northwind opened the
+//     people you sent, 3 hours ago": the company, since nobody knows who).
+//
+// Beside each list, one read of the drafts still waiting (`outreachDrafts`),
+// so a card shows the one Kith ATS wrote for its person about the job or lead
+// the card would draft for: one asked for here, or one Kith ATS's agent wrote
+// by itself (`isAutomatic`), which the card says.
 import { allPages, ApiError, gql, type Connection } from "../../api";
 import { reviewDraft, type Person } from "../../people/data";
 import { STAGES, stageLabel, type Stage } from "../../stages";
 import { dayOf, LAST_CONTACT, logTouch, undoTouch, type LastContact, type Said } from "../activity/data";
 import { DEAL_STAGES, dealStageLabel, isOpen, loadLeads, loadRestricted, logOnLead, roleOf, takeBack, updateLead, type Lead } from "../leads/data";
-import { QUIET_HOURS, reasonFor, type PlannedStep, type Reason } from "./rule";
+import { furthestFirst, introductionReason, linkOpenReason, QUIET_HOURS, reasonFor, TOP_RANK, type PlannedStep, type Reason } from "./rule";
 
 /** One card. */
 export interface ToContact {
@@ -34,17 +43,20 @@ export interface ToContact {
   last: LastContact | null;
   /** The step "Set next step" opens on, and its save. */
   step: PlannedStep | null;
-  saveStep: (text: string | null, day: string | null) => Promise<unknown>;
+  /** Null for someone with nothing a step could be planned on: a person a client asked to meet whose card is not about a place on a job. */
+  saveStep: ((text: string | null, day: string | null) => Promise<unknown>) | null;
   /** Logs a contact with them, and answers how to take it back. */
   log: (said: Said) => Promise<() => Promise<unknown>>;
-  /** What "Open" opens: the person on their job, or the lead. */
-  opens: { candidate: Person; job: { id: string; title: string } } | { leadId: string };
+  /** What a press on the card opens: the person (on their job, when the card is about one), or the lead. Null for a person with no candidate record to open. */
+  opens: { candidate: Person; job?: { id: string; title: string } } | { leadId: string } | null;
   /**
    * What "Draft a follow-up" asks Kith ATS to write about: the person, and
-   * their place on the job they are furthest along on, or the lead. Null for
-   * a candidate Kith ATS has linked to no person yet, who cannot be drafted to.
+   * their place on the job they are furthest along on, or the lead. With a
+   * `presentationId` it is an introduction: a client asked to meet them, and
+   * the draft is your message saying so. Null for a candidate Kith ATS has
+   * linked to no person yet, who cannot be drafted to.
    */
-  draftFor: { personId: string; jobCandidateId?: string; opportunityId?: string } | null;
+  draftFor: { personId: string; jobCandidateId?: string; opportunityId?: string; presentationId?: string } | null;
 }
 type Ranked = ToContact & { rank: number };
 /** The furthest along first, then the longest without contact. Never contacted counts as longest. */
@@ -58,14 +70,16 @@ interface PlaceRow {
   job: { id: string; title: string; client: { name: string } | null };
   candidate: Person & { isArchived: boolean; person: { id: string } | null; currentEmployer: { id: string } | null; lastContact: LastContact | null };
 }
+/** A candidate as a card holds them, and as the person view opens on them. */
+const CANDIDATE = `id name currentTitle currentCompany location email phone linkedinUrl photoUrl bannerUrl isEmailVerified favouritedAt
+        employments(filter: { isCurrent: true }, first: 1) { edges { node { startDate } } }
+        isArchived currentEmployer { id }`;
 const PLACES = `query ToContact($filter: JobCandidateFilter!, $after: String) {
   jobCandidates(filter: $filter, first: 200, after: $after) {
     edges { node {
       id version stage nextAction nextActionDueAt job { id title client { name } }
       candidate {
-        id name currentTitle currentCompany location email phone linkedinUrl photoUrl bannerUrl isEmailVerified favouritedAt
-        employments(filter: { isCurrent: true }, first: 1) { edges { node { startDate } } }
-        isArchived person { id } currentEmployer { id } ${LAST_CONTACT}
+        ${CANDIDATE} person { id } ${LAST_CONTACT}
       }
     } }
     pageInfo { hasNextPage endCursor }
@@ -84,13 +98,74 @@ const saveNextAction = ({ id, version }: PlaceRow, text: string | null, day: str
   gql(`mutation SetNextStep($input: UpdateJobCandidateFollowUpInput!) { updateJobCandidateFollowUp(input: $input) { jobCandidate { id version } } }`,
     { input: { jobCandidateId: id, expectedVersion: version, nextAction: text, nextActionDueAt: text && day ? new Date(`${day}T12:00:00`).toISOString() : null } });
 
+// A client has asked to meet someone shown to them, and nobody has contacted
+// that person since: Kith ATS says which presentations those are.
+interface Wanted {
+  id: string;
+  person: { id: string; name: string; title: string | null; linkedinUrl: string | null; emails: { email: string }[]; phones: string[]; lastContact: LastContact | null };
+  /** Null when only the person was shown, with no candidate record. */
+  candidate: (Person & { isArchived: boolean; currentEmployer: { id: string } | null }) | null;
+  shownTo: { name: string };
+  opportunity: { id: string; name: string; company: { id: string; name: string } } | null;
+  job: { id: string; title: string; companyName: string | null } | null;
+}
+/** The most introductions read: one request, the newest first. */
+const MOST_INTRODUCTIONS = 200;
+const loadIntroductionsWanted = async () => (await gql<{ presentations: { edges: { node: Wanted }[] } }>(
+  `query IntroductionsWanted($first: Int!) { presentations(filter: { isAwaitingIntroduction: true }, first: $first) { edges { node {
+    id person { id name title linkedinUrl emails { email } phones ${LAST_CONTACT} }
+    candidate { ${CANDIDATE} }
+    shownTo { name } opportunity { id name company { id name } } job { id title companyName }
+  } } } }`, { first: MOST_INTRODUCTIONS })).presentations.edges.map(edge => edge.node);
+
+/**
+ * The cards with the introductions owed laid over them. Someone a client has
+ * asked to meet is first on the list, with the rule's reason, whether they
+ * have a place on a job or not, and their card drafts the introduction.
+ */
+function withIntroductions(cards: ToContact[], wanted: Wanted[], restricted: Set<string>): ToContact[] {
+  const byPerson = new Map(cards.map(card => [card.id, card]));
+  const top: ToContact[] = [], seen = new Set<string>();
+  // Newest first, as Kith ATS lists them: one card a person, about the latest answer.
+  for (const node of wanted) {
+    const { person, candidate } = node;
+    if (seen.has(person.id)) continue;
+    seen.add(person.id);
+    if (candidate?.isArchived || restricted.has(person.id) || restricted.has(candidate?.currentEmployer?.id ?? "")) continue;
+    const company = node.opportunity?.company.name ?? node.job?.companyName ?? null;
+    const reason = introductionReason(node.shownTo.name, company);
+    const draftFor = { personId: person.id, presentationId: node.id, ...(node.opportunity ? { opportunityId: node.opportunity.id } : {}) };
+    const card = byPerson.get(person.id);
+    byPerson.delete(person.id);
+    if (card) { top.push({ ...card, reason, draftFor }); continue; }
+    const role = node.job?.title ?? (node.opportunity ? roleOf(node.opportunity) : "");
+    top.push({
+      id: person.id, name: person.name, title: person.title ?? candidate?.currentTitle ?? null, company: candidate?.currentCompany ?? null, photoUrl: candidate?.photoUrl ?? null,
+      linkedinUrl: person.linkedinUrl, emails: person.emails, phones: person.phones,
+      about: [{ title: [role || "Role not named", company].filter(Boolean).join(" at "), stage: "Introduction wanted" }],
+      reason, last: person.lastContact,
+      // Nothing of theirs here holds a next step: the card is not about a place on a job.
+      step: null, saveStep: null,
+      log: async said => {
+        const touchId = await logTouch({ ...(candidate ? { candidateId: candidate.id } : { personId: person.id }), ...(node.job ? { jobId: node.job.id } : {}), ...(node.opportunity ? { opportunityId: node.opportunity.id } : {}), ...said });
+        return () => undoTouch(touchId);
+      },
+      opens: candidate ? { candidate } : null,
+      draftFor,
+    });
+  }
+  // The introductions first, in the order they were asked for, then everyone else as they were.
+  return [...top, ...byPerson.values()];
+}
+
 export async function loadCandidatesToContact(): Promise<{ rows: ToContact[]; isPartial: boolean }> {
   const tomorrow = new Date();
   tomorrow.setHours(24, 0, 0, 0);
   const open = { jobStatuses: ["OPEN"], stages: IN_PLAY };
   const read = (filter: Record<string, unknown>) => allPages<PlaceRow>(async after => (await gql<{ jobCandidates: Connection<PlaceRow> }>(PLACES, { filter: { ...open, ...filter }, after })).jobCandidates, MOST);
-  const [restricted, ...lists] = await Promise.all([
+  const [restricted, wanted, ...lists] = await Promise.all([
     loadRestricted(),
+    loadIntroductionsWanted(),
     read({ isAwaitingReply: true }), // they wrote last
     read({ nextActionDueBefore: tomorrow.toISOString() }), // a step is due today or earlier
     read({ lastContactBefore: new Date(Date.now() - QUIET_HOURS * 3_600_000).toISOString() }), // gone quiet
@@ -105,7 +180,7 @@ export async function loadCandidatesToContact(): Promise<{ rows: ToContact[]; is
     people.set(personId, [...(people.get(personId) ?? []), row]);
   }
   const rows = [...people].flatMap(([id, found]): Ranked[] => {
-    const places = found.map(row => ({ row, rank: rankOf(row.stage), step: row.nextAction ? { text: row.nextAction, day: row.nextActionDueAt ? dayOf(row.nextActionDueAt) : null } : null })).sort((a, b) => b.rank - a.rank);
+    const places = furthestFirst(found.map(row => ({ id: row.id, row, rank: rankOf(row.stage), step: row.nextAction ? { text: row.nextAction, day: row.nextActionDueAt ? dayOf(row.nextActionDueAt) : null } : null })));
     const last = newest(found.map(row => row.candidate.lastContact));
     const reason = reasonFor(last, places.flatMap(place => place.step ?? []));
     if (!reason) return [];
@@ -123,7 +198,7 @@ export async function loadCandidatesToContact(): Promise<{ rows: ToContact[]; is
       draftFor: candidate.person ? { personId: candidate.person.id, jobCandidateId: first.id } : null,
     }];
   });
-  return { rows: inOrder(rows), isPartial: lists.some(list => list.length >= MOST) };
+  return { rows: withIntroductions(inOrder(rows), wanted, restricted), isPartial: lists.some(list => list.length >= MOST) };
 }
 
 // ─── CLIENTS ────────────────────────────────────────────────────────────────
@@ -138,14 +213,17 @@ export async function loadClientsToContact(): Promise<{ rows: ToContact[]; isPar
   }
   const rows = [...people].flatMap(([id, found]): Ranked[] => {
     // A lead's stage and next step are about its first contact: anyone else on it counts once there has been contact with them.
-    const on = found.map(lead => {
+    const on = furthestFirst(found.map(lead => {
       const isMain = lead.contacts[0].id === id;
-      return { lead, isMain, rank: dealRank(lead), step: isMain && lead.nextStep ? { text: lead.nextStep, day: lead.nextStepDate } : null };
-    }).sort((a, b) => b.rank - a.rank);
+      return { id: lead.id, lead, isMain, rank: dealRank(lead), step: isMain && lead.nextStep ? { text: lead.nextStep, day: lead.nextStepDate } : null };
+    }));
     const contact = found[0].contacts.find(one => one.id === id)!;
     const last = contact.lastContact;
-    if (!last && !on.some(one => one.isMain && one.lead.stage !== "IDENTIFIED")) return []; // never contacted: the Leads board's
-    const reason = reasonFor(last, on.flatMap(one => one.step ?? []));
+    // Someone at the client opened the people sent, on any lead of theirs, and nobody has been in touch since: first on the list.
+    const openedOn = found.filter(lead => lead.linkLastOpenedAt).sort((a, b) => a.linkLastOpenedAt!.localeCompare(b.linkLastOpenedAt!)).at(-1);
+    const opened = linkOpenReason(openedOn?.company.name, openedOn?.linkLastOpenedAt, last);
+    if (!opened && !last && !on.some(one => one.isMain && one.lead.stage !== "IDENTIFIED")) return []; // never contacted: the Leads board's
+    const reason = opened ?? reasonFor(last, on.flatMap(one => one.step ?? []));
     if (!reason) return [];
     const mine = on.some(one => one.isMain) ? on.filter(one => one.isMain) : on;
     const holder = [...mine].sort((a, b) => (a.step?.day ?? (a.step ? "9998" : "9999")).localeCompare(b.step?.day ?? (b.step ? "9998" : "9999")))[0];
@@ -153,7 +231,8 @@ export async function loadClientsToContact(): Promise<{ rows: ToContact[]; isPar
       id, name: contact.name, title: contact.title, company: on[0].lead.company.name, photoUrl: null,
       linkedinUrl: contact.linkedinUrl, emails: contact.emails, phones: contact.phones,
       about: on.map(({ lead }) => ({ title: [roleOf(lead) || "Role not named", lead.company.id === on[0].lead.company.id ? null : lead.company.name].filter(Boolean).join(" at "), stage: dealStageLabel(lead.stage) })),
-      reason, last, rank: on[0].rank,
+      // Above every stage's while the open is fresh: the hiring manager first, as the lead lists them.
+      reason, last, rank: opened ? TOP_RANK + Number(on.some(one => one.isMain)) : on[0].rank,
       step: holder.step, saveStep: (text, day) => updateLead(holder.lead.id, { nextStep: text, nextStepDate: text ? day : null }),
       log: async said => { const done = await logOnLead(on[0].lead, id, said); return () => takeBack(done); },
       opens: { leadId: on[0].lead.id },
@@ -164,35 +243,43 @@ export async function loadClientsToContact(): Promise<{ rows: ToContact[]; isPar
 }
 
 // ─── FOLLOW-UP DRAFTS ───────────────────────────────────────────────────────
-// Kith ATS drafts the next message to someone when asked (`draftFollowUp`) and
-// keeps it. A card shows the one waiting for its person about the same place
-// on a job, or the same lead, that the card drafts for: a draft about another
-// of their jobs is not this card's to show or settle. This app writes no
-// message itself, and nothing sends one.
+// Kith ATS drafts the next message to someone when asked (`draftFollowUp`, or
+// `draftIntroduction` for someone a client asked to meet) and keeps it. In a
+// workspace that has switched it on in Kith ATS, its agent also drafts by
+// itself for whoever this page's rule says is due (`isAutomatic`): those
+// arrive here with no press. A card shows the one waiting for its person about
+// the same place on a job, or the same lead, that the card drafts for: a draft
+// about another of their jobs is not this card's to show or settle. This app
+// writes no message itself, and nothing sends one.
 
 /** A stored follow-up still waiting to be used, as a card shows it. */
 export interface FollowUpDraft {
   id: string; personId: string;
   channel: "EMAIL" | "LINKEDIN" | "SMS" | "WHATSAPP";
   subject: string | null; body: string; generatedAt: string;
+  /** True when Kith ATS's agent drafted it by itself, false when somebody asked for it. The card says which. */
+  isAutomatic: boolean;
 }
-interface DraftRow extends Omit<FollowUpDraft, "personId"> { person: { id: string } | null; jobCandidate?: { id: string } | null; opportunity?: { id: string } | null }
-const DRAFT = `id channel subject body generatedAt person { id }`;
+interface DraftRow extends Omit<FollowUpDraft, "personId"> { kind?: "FOLLOW_UP" | "INTRODUCTION"; person: { id: string } | null; jobCandidate?: { id: string } | null; opportunity?: { id: string } | null }
+const DRAFT = `id channel subject body generatedAt isAutomatic person { id }`;
 /** The most waiting drafts one list reads: one request, the newest first. */
 const MOST_DRAFTS = 200;
 
-/** What a draft is to and about, as one key: the person with the place on a job, or with the lead. */
-export const draftKey = (of: NonNullable<ToContact["draftFor"]>) => `${of.personId}|${of.jobCandidateId ? `place:${of.jobCandidateId}` : `lead:${of.opportunityId ?? ""}`}`;
+/** What a draft is to and about, as one key: the person with the place on a job, or with the lead, or with the lead they are to be introduced on. */
+export const draftKey = (of: NonNullable<ToContact["draftFor"]>) =>
+  `${of.personId}|${of.presentationId ? `intro:${of.opportunityId ?? ""}` : of.jobCandidateId ? `place:${of.jobCandidateId}` : `lead:${of.opportunityId ?? ""}`}`;
 
 /** The waiting follow-ups, the newest for each person and context (`draftKey`). One request. */
 export async function loadFollowUpDrafts(): Promise<Map<string, FollowUpDraft>> {
   const { outreachDrafts } = await gql<{ outreachDrafts: { edges: { node: DraftRow }[] } }>(
-    `query FollowUpDrafts($first: Int!) { outreachDrafts(filter: { statuses: [DRAFT], kinds: [FOLLOW_UP] }, first: $first) { edges { node { ${DRAFT} jobCandidate { id } opportunity { id } } } } }`, { first: MOST_DRAFTS });
+    `query FollowUpDrafts($first: Int!) { outreachDrafts(filter: { statuses: [DRAFT], kinds: [FOLLOW_UP, INTRODUCTION] }, first: $first) { edges { node { ${DRAFT} kind jobCandidate { id } opportunity { id } } } } }`, { first: MOST_DRAFTS });
   const drafts = new Map<string, FollowUpDraft>();
   // Newest first, as Kith ATS lists them: the first one found for a context is the one shown.
-  for (const { node: { person, jobCandidate, opportunity, ...draft } } of outreachDrafts.edges) {
-    if (!person || (!jobCandidate && !opportunity)) continue;
-    const key = draftKey({ personId: person.id, jobCandidateId: jobCandidate?.id, opportunityId: opportunity?.id });
+  for (const { node: { person, jobCandidate, opportunity, kind, ...draft } } of outreachDrafts.edges) {
+    const isIntroduction = kind === "INTRODUCTION";
+    if (!person || (!isIntroduction && !jobCandidate && !opportunity)) continue;
+    // An introduction is keyed by its person and lead: whichever presentation it was for, one waits at a time.
+    const key = draftKey({ personId: person.id, jobCandidateId: jobCandidate?.id, opportunityId: opportunity?.id, ...(isIntroduction ? { presentationId: "any" } : {}) });
     if (!drafts.has(key)) drafts.set(key, { ...draft, personId: person.id });
   }
   return drafts;
@@ -219,15 +306,21 @@ const MOST_REASON = 300;
 export async function draftFollowUp(row: Pick<ToContact, "draftFor" | "reason" | "last" | "name">): Promise<FollowUpDraft> {
   if (!row.draftFor) throw new Error(`${row.name} has no record to draft to yet.`);
   try {
-    const { draft: { person, ...draft } } = (await gql<{ draftFollowUp: { draft: DraftRow } }>(
-      `mutation DraftFollowUp($input: DraftFollowUpInput!) { draftFollowUp(input: $input) { draft { ${DRAFT} } } }`,
-      { input: { ...row.draftFor, channel: draftChannel(row.last), reason: row.reason.text.slice(0, MOST_REASON) } })).draftFollowUp;
+    const { presentationId, ...about } = row.draftFor;
+    // A client asked to meet them: the draft is the introduction, which Kith ATS writes from the presentation.
+    const { draft: { person, ...draft } } = presentationId
+      ? (await gql<{ draftIntroduction: { draft: DraftRow } }>(
+        `mutation DraftIntroduction($input: DraftIntroductionInput!) { draftIntroduction(input: $input) { draft { ${DRAFT} } } }`,
+        { input: { presentationId, channel: draftChannel(row.last) } })).draftIntroduction
+      : (await gql<{ draftFollowUp: { draft: DraftRow } }>(
+        `mutation DraftFollowUp($input: DraftFollowUpInput!) { draftFollowUp(input: $input) { draft { ${DRAFT} } } }`,
+        { input: { ...about, channel: draftChannel(row.last), reason: row.reason.text.slice(0, MOST_REASON) } })).draftFollowUp;
     return { ...draft, personId: person?.id ?? row.draftFor.personId };
   } catch (caught) {
     const code = caught instanceof ApiError ? caught.code : undefined;
     if (code === "RESTRICTION_IN_FORCE") throw new Error(`${row.name} is under a do-not-message rule, so nothing was drafted.`);
     if (code === "RATE_LIMITED") throw new Error("That's a lot of drafts for one hour. Try again a little later.");
-    throw new Error(`Could not draft a follow-up for ${row.name}. Try again in a minute.`);
+    throw new Error(`Could not draft ${row.draftFor.presentationId ? "an introduction" : "a follow-up"} for ${row.name}. Try again in a minute.`);
   }
 }
 

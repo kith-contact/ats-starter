@@ -150,7 +150,9 @@ async function activity({ page, shot, phone, world }) {
 // this job and never one about another place of theirs; "Draft a follow-up" asks Kith ATS for one with the card's reason and the
 // last contact's channel; "LinkedIn sent" marks a LinkedIn draft sent, its Undo puts it back, and "Dismiss draft" sets it aside;
 // someone a do-not-message rule has covered since the list was read gets a plain sentence, not a draft; and a drafts read that
-// fails leaves the list working, with a line saying so.
+// fails leaves the list working, with a line saying so. Introductions: someone a client asked to meet is first, with who asked
+// and where, on a job or not; "Draft an introduction" asks Kith ATS for one by the presentation; and a draft Kith ATS's agent wrote
+// by itself says so. On Clients, the people on a lead whose client opened the people sent are first, until someone is in touch.
 const FOLLOW_UP = "[data-slot=record-follow-up-card]";
 const cardOf = name => `[...document.querySelectorAll("${FOLLOW_UP}")].find(card => card.innerText.includes(${JSON.stringify(name)}))`;
 const draftOn = name => `${cardOf(name)}?.querySelector("[data-slot=record-follow-up-draft]")`;
@@ -177,8 +179,35 @@ async function toContact({ page, shot, phone, world, job }) {
   if (phone) return; // the list is checked and the presses run once, at desktop width: by the phone's turn the desktop's checks have ruled people out
   if (await page.evaluate(`!!${draftOn("Tom Okafor")}`)) throw new Error("To contact shows someone a draft that is about another place of theirs.");
   const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
-  const due = ["Tom Okafor", "Alexandra Whitfield-Montgomery", "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", "Aisha Bello"];
-  if (names.length !== due.length || due.some(name => !names.includes(name))) throw new Error(`To contact lists ${JSON.stringify(names)}, not the four who are due.`);
+  const due = ["Alexandra Whitfield-Montgomery", "Maya Chen", "Tom Okafor", "Dr. Maximilian Alexander von Hohenberg-Lichtenstein III", "Aisha Bello"];
+  if (names.length !== due.length || due.some(name => !names.includes(name))) throw new Error(`To contact lists ${JSON.stringify(names)}, not the five who are due.`);
+  // The two a client has asked to meet come first, the latest answer on top: one on the job, one in the Rolodex on no job.
+  if (names[0] !== due[0] || names[1] !== due[1]) throw new Error(`To contact puts ${JSON.stringify(names.slice(0, 2))} first, not the two a client asked to meet.`);
+  const textOn = name => page.evaluate(`${cardOf(name)}.innerText`);
+  const [onJob, onNone] = [await textOn(due[0]), await textOn(due[1])];
+  if (!onJob.includes("Dana at Saltmarsh Systems wants an introduction") || !onJob.includes("Set next step") || !onJob.includes("Draft an introduction") || onJob.includes("Draft a follow-up"))
+    throw new Error(`Someone on a job whom a client asked to meet should say who asked, keep "Set next step" and offer "Draft an introduction": ${JSON.stringify(onJob)}.`);
+  if (!onNone.includes("Wilhelmina at The International Consolidated Freight Forwarding & Customs Brokerage Company of Northern Europe wants an introduction") || !onNone.includes("Introduction wanted") || onNone.includes("Set next step") || !onNone.includes("Draft an introduction"))
+    throw new Error(`Someone on no job whom a client asked to meet should still have a card, with no step to set: ${JSON.stringify(onNone)}.`);
+  // The introduction the agent wrote by itself waits on her card, and says whose it is. A draft somebody asked for says only "Draft".
+  if (!(await page.evaluate(`!!${draftOn(due[1])}?.innerText.includes("would like to meet you")`)) || !onNone.includes("Draft by your agent")) throw new Error("An introduction the agent drafted by itself should show on its person's card as \"Draft by your agent\".");
+  if ((await textOn(LONG)).includes("Draft by your agent")) throw new Error("A draft somebody asked for is titled as the agent's.");
+  await page.evaluate(`${cardOf(due[1])}.scrollIntoView({ block: "center" })`);
+  await shot("to-contact-introduction-agent", { full: false });
+  {
+    const before = world.sent.length;
+    await pressOn(page, due[0], "Draft an introduction");
+    const [asked] = await sentSince(page, world, before, ["DraftIntroduction"]);
+    if (JSON.stringify(asked) !== JSON.stringify({ presentationId: "pr_1", channel: "EMAIL" })) throw new Error(`"Draft an introduction" sent Kith ATS ${JSON.stringify(asked)}.`);
+    await page.waitFor(`!!${draftOn(due[0])}?.innerText.includes("pretend introduction")`);
+    if ((await textOn(due[0])).includes("Draft by your agent")) throw new Error("An introduction asked for with a press is titled as the agent's.");
+    await page.evaluate(`${cardOf(due[0])}.scrollIntoView({ block: "center" })`);
+    await shot("to-contact-introduction", { full: false });
+    await pressOn(page, due[0], "Dismiss draft");
+    const [gone] = await sentSince(page, world, before + 1, ["ReviewDraft"]);
+    if (gone.outreachDraftId !== world.drafts[0].id || gone.status !== "DISMISSED") throw new Error(`"Dismiss draft" on an introduction sent Kith ATS ${JSON.stringify(gone)}.`);
+    await page.waitFor(`!${draftOn(due[0])}`);
+  }
   for (const words of ["Reply: they were last in touch", "(due today)", "No contact for 4 days"]) if (!(await page.evaluate(`document.body.innerText.includes(${JSON.stringify(words)})`))) throw new Error(`To contact gives nobody the reason "${words}".`);
   await page.evaluate(`[...${cardOf("Tom Okafor")}.querySelectorAll("button")].find(button => button.innerText.includes("Email sent")).click()`);
   const logged = await sentBy(page, world, "LogTouch");
@@ -241,13 +270,17 @@ async function toContact({ page, shot, phone, world, job }) {
   world.draftsDown = false;
   if (listed !== due.length || (await page.evaluate(`!!document.querySelector("[data-slot=record-follow-up-draft]")`))) throw new Error(`With the drafts unread, To contact lists ${listed} people, not ${due.length} without a draft.`);
   await shot("to-contact-drafts-unread", { full: false });
+  console.log("To contact puts who a client asked to meet first, on a job or not; an introduction was drafted and dismissed, and the agent's own draft says whose it is");
   console.log("To contact lists who is due and why; an email logged in one press was taken back; a follow-up was drafted, marked sent by a LinkedIn press, put back by Undo and dismissed; a later step took someone off the list; and the list still loads when its drafts cannot be read");
 }
 async function toContactClients({ page, phone, world }) {
   if (!world) return;
   const names = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
-  // Not the lead nobody has contacted, and not the one under a do-not-message rule.
-  if (names.length !== 2 || !names.includes("Wilhelmina Featherstonehaugh-Cholmondeley") || !names.includes("Ines Marchetti")) throw new Error(`Clients to contact lists ${JSON.stringify(names)}, not the two who are due.`);
+  // Not the lead nobody has contacted, and not the one under a do-not-message rule. The two on the lead whose client opened the people
+  // sent come first, the hiring manager on top: one written to two days ago, one never contacted.
+  if (names.length !== 4 || names[0] !== "Dana Whitlock" || names[1] !== "Felix Brandt" || !names.includes("Wilhelmina Featherstonehaugh-Cholmondeley") || !names.includes("Ines Marchetti")) throw new Error(`Clients to contact lists ${JSON.stringify(names)}, not the two whose company opened the people sent and then the two who are due.`);
+  for (const name of names.slice(0, 2)) if (!(await page.evaluate(`${cardOf(name)}.innerText.includes("Saltmarsh Systems opened the people you sent, 3 hours ago")`))) throw new Error(`${name}'s card does not say their company opened the people sent.`);
+  if (!(await page.evaluate(`${cardOf("Wilhelmina Featherstonehaugh-Cholmondeley")}.innerText.includes("Draft by your agent")`))) throw new Error("A follow-up the agent drafted by itself is not titled \"Draft by your agent\".");
   // The LinkedIn follow-up waiting for a lead's contact shows on her card, and nobody else has one.
   if (!(await page.evaluate(`!!${draftOn("Wilhelmina Featherstonehaugh-Cholmondeley")}?.innerText.includes("how I work and what I charge")`)) || (await page.evaluate(`!!${draftOn("Ines Marchetti")}`))) throw new Error("Clients to contact does not show the follow-up draft waiting on a lead, on its own contact's card alone.");
   if (phone) return;
@@ -257,7 +290,14 @@ async function toContactClients({ page, phone, world }) {
   await page.waitFor(`${cardOf("Ines Marchetti")}.hasAttribute("data-done")`);
   await page.evaluate(`${cardOf("Ines Marchetti")}.querySelector("[data-slot=record-activity-undo] button").click()`);
   await sentBy(page, world, "UndoTouch");
-  console.log("Clients to contact lists who is due, and a call logged on a lead was taken back");
+  // Once someone is in touch with a person there, the open no longer lists them; the one nobody has contacted since stays first.
+  world.touches.push({ id: "t_since_open", channel: "EMAIL", direction: "OUTGOING", occurredAt: new Date().toISOString(), body: null, author: null, authorName: null, person: { id: "person_l_6", name: "Dana Whitlock" }, company: null, job: null, opportunityId: "op_7" });
+  await page.goto(`${base}/to-contact/clients`);
+  await page.waitFor(`document.querySelectorAll("${FOLLOW_UP}").length === 3`);
+  const after = await page.evaluate(`[...document.querySelectorAll("${FOLLOW_UP} h3")].map(heading => heading.innerText)`);
+  world.touches = world.touches.filter(touch => touch.id !== "t_since_open");
+  if (after.includes("Dana Whitlock") || after[0] !== "Felix Brandt") throw new Error(`After contact with one person on a lead whose client opened the people sent, Clients to contact lists ${JSON.stringify(after)}.`);
+  console.log("Clients to contact puts a lead's people first once its client has opened the people sent, until someone is in touch; lists who is due; and a call logged on a lead was taken back");
 }
 
 // Leads (src/pages/leads/). With `--people`: a card opens its lead; a first message logged in one press moves the lead on,

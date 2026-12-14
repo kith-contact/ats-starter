@@ -1,6 +1,6 @@
 // A pretend Kith ATS workspace, for tools/check.mjs: one job and, when asked
 // for, people on it shaped like a real workspace's, more people on no job (the
-// Rolodex), signals about some of them, clients with contacts and pitch pages, leads (companies still to win), and stored outreach drafts. It answers this app's own
+// Rolodex), signals about some of them, clients with contacts and pitch pages, leads (companies still to win), stored outreach drafts, and people a client has asked to meet. It answers this app's own
 // requests by their names (`query JobPeople`, `mutation Decide`, …) from what
 // is below, and keeps the changes it is sent, so a check can press a button and
 // read the result back. It is not GraphQL: it hands back whole records and
@@ -128,15 +128,18 @@ const pitches = () => [
 // ─── LEADS ──────────────────────────────────────────────────────────────────
 // Companies still to win (Kith ATS's opportunities), one in most stages: nobody contacted yet, one who wrote last and
 // has very long names, one gone quiet with two people on it, one with nobody on it and a step planned, one under a
-// do-not-message rule, and one lost. The people on them are people only, not candidates.
+// do-not-message rule, one lost, and one being worked whose client opened the people sent three hours ago (its two
+// people go to the top of To contact's Clients). The people on them are people only, not candidates.
 const leadPeople = () => [
   { id: "person_l_1", name: "Henrik Sørensen", title: null, linkedinUrl: null, emails: [], phones: [] },
   { id: "person_l_2", name: "Wilhelmina Featherstonehaugh-Cholmondeley", title: "Chief Revenue Officer and Interim Managing Director, EMEA", linkedinUrl: "https://www.linkedin.com/in/wilhelmina-fc-example", emails: [{ email: "wilhelmina.featherstonehaugh-cholmondeley@a-very-long-company-domain.example" }], phones: [] },
   { id: "person_l_3", name: "Ines Marchetti", title: "Head of Talent", linkedinUrl: "https://www.linkedin.com/in/ines-marchetti-example", emails: [{ email: "ines.marchetti@kestrelfreight.example" }], phones: ["+442079460001"] },
   { id: "person_l_4", name: "Obi Nwosu", title: "Finance Director", linkedinUrl: null, emails: [], phones: [] },
   { id: "person_l_5", name: "Petra Lindholm", title: "COO", linkedinUrl: null, emails: [{ email: "petra@quietharbour.example" }], phones: [] },
+  { id: "person_l_6", name: "Dana Whitlock", title: "Head of Sales", linkedinUrl: "https://www.linkedin.com/in/dana-whitlock-example", emails: [{ email: "dana.whitlock@saltmarshsystems.example" }], phones: [] },
+  { id: "person_l_7", name: "Felix Brandt", title: null, linkedinUrl: null, emails: [], phones: [] },
 ];
-const lead = (id, company, role, stage, contacts = [], more = {}) => ({ id, name: role ? `${role} at ${company.name}` : company.name, stage, lostReason: null, nextStep: null, nextStepDate: null, summary: null, createdAt: ago(12), company, contacts: contacts.map((personId, index) => ({ role: index ? "DECISION_MAKER" : "HIRING_MANAGER", personId })), ...more });
+const lead = (id, company, role, stage, contacts = [], more = {}) => ({ id, name: role ? `${role} at ${company.name}` : company.name, stage, lostReason: null, nextStep: null, nextStepDate: null, summary: null, createdAt: ago(12), linkLastOpenedAt: null, company, contacts: contacts.map((personId, index) => ({ role: index ? "DECISION_MAKER" : "HIRING_MANAGER", personId })), ...more });
 const day = days => new Date(Date.now() + days * DAY).toLocaleDateString("en-CA");
 const leads = () => [
   lead("op_1", { id: "co_11", name: "Tidewater" }, "Head of Sales", "IDENTIFIED", ["person_l_1"]),
@@ -145,15 +148,17 @@ const leads = () => [
   lead("op_4", { id: "co_31", name: "Brightwater Logistics" }, "", "TERMS_AGREED", [], { nextStep: "Send the agreement", nextStepDate: day(3) }),
   lead("op_5", { id: "co_32", name: "Quiet Harbour" }, "Sales Director", "CONTACTED", ["person_l_5"]),
   lead("op_6", { id: "co_33", name: "Marlow & Finch" }, "Account Manager", "LOST", [], { lostReason: "Hired in house" }),
+  lead("op_7", { id: "co_34", name: "Saltmarsh Systems" }, "Regional Sales Manager", "WORKING", ["person_l_6", "person_l_7"], { linkLastOpenedAt: ago(0.13) }),
 ];
 /** A stored outreach draft, as Kith ATS keeps one: to a person, about their place on a job or an opportunity. */
-const storedDraft = (id, personId, more) => ({ id, kind: "FIRST_MESSAGE", status: "DRAFT", channel: "LINKEDIN", subject: null, body: "", reason: null, generatedAt: ago(0), approvedAt: null, sentAt: null, person: { id: personId }, jobCandidate: null, opportunity: null, ...more });
-/** True when two drafts are to the same person about the same place on a job, or the same opportunity. */
-const sameContext = (a, b) => a.person.id === b.person.id && (a.jobCandidate?.id ?? null) === (b.jobCandidate?.id ?? null) && (a.opportunity?.id ?? null) === (b.opportunity?.id ?? null);
+const storedDraft = (id, personId, more) => ({ id, kind: "FIRST_MESSAGE", status: "DRAFT", channel: "LINKEDIN", subject: null, body: "", reason: null, generatedAt: ago(0), approvedAt: null, sentAt: null, isAutomatic: false, presentationId: null, person: { id: personId }, jobCandidate: null, opportunity: null, ...more });
+/** True when two drafts are of one kind, to the same person about the same place on a job, or the same opportunity. */
+const sameContext = (a, b) => a.kind === b.kind && a.person.id === b.person.id && (a.jobCandidate?.id ?? null) === (b.jobCandidate?.id ?? null) && (a.opportunity?.id ?? null) === (b.opportunity?.id ?? null);
 const leadTouches = () => [
   { id: "t_l_1", channel: "LINKEDIN", direction: "INCOMING", occurredAt: ago(1), body: "Thanks for getting in touch. We are opening three enterprise roles in the new year and I would like to understand how you work and what you charge before we speak.", author: null, authorName: null, person: { id: "person_l_2", name: "Wilhelmina Featherstonehaugh-Cholmondeley" }, company: null, job: null, opportunityId: "op_2", externalSource: "linkedin" },
   { id: "t_l_2", channel: "EMAIL", direction: "OUTGOING", occurredAt: ago(5), body: "Hello Ines, I place enterprise sellers into freight software companies and saw you are hiring.", author: ME, authorName: null, person: { id: "person_l_3", name: "Ines Marchetti" }, company: null, job: null, opportunityId: "op_3", externalSource: "ats-app", externalId: "seed-1" },
   { id: "t_l_3", channel: "EMAIL", direction: "OUTGOING", occurredAt: ago(6), body: null, author: ME, authorName: null, person: { id: "person_l_5", name: "Petra Lindholm" }, company: null, job: null, opportunityId: "op_5", externalSource: "ats-app", externalId: "seed-2" },
+  { id: "t_l_4", channel: "EMAIL", direction: "OUTGOING", occurredAt: ago(2), body: "Hello Dana, the first three people for the role are at the link below. Tell me who you would like to meet.", author: ME, authorName: null, person: { id: "person_l_6", name: "Dana Whitlock" }, company: null, job: null, opportunityId: "op_7", externalSource: "ats-app", externalId: "seed-3" },
 ];
 
 /** The pretend workspace. `withPeople` puts the people above on its job; without it the job has nobody. */
@@ -202,18 +207,28 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     portal: null, // the job's live shortlist, once made
     jobShares: withPeople ? [{ id: "sh_0", url: "https://ats.example/p/tok0", status: "ACTIVE", isAnonymised: true, clientNote: "Strongest of the three on enterprise deals.", viewCount: 3, lastViewedAt: ago(1), createdAt: ago(5), clientResponse: { response: "INTERESTED", question: "Can she start in March?", respondedAt: ago(1) }, candidate: { id: "c_6", name: "Aisha Bello", currentTitle: "Senior Account Executive", currentCompany: "Zencargo" } }] : [],
     // Stored outreach drafts, newest first: a first message an outreach agent kept, and (with people) follow-ups still waiting. One is an email
-    // to the person with very long names about his place on the job, one a LinkedIn message to a lead's contact with very long names, and
-    // one is to someone on To contact about another place of theirs, which their card must not show or settle.
+    // to the person with very long names about his place on the job, one a LinkedIn message to a lead's contact with very long names, which
+    // Kith ATS's agent wrote by itself (`isAutomatic`), one is to someone on To contact about another place of theirs, which their card must
+    // not show or settle, and one is an introduction the agent wrote for someone on no job whom a client asked to meet.
     drafts: [
       ...(withPeople ? [
         storedDraft("od_2", "person_c_4", { jobCandidate: { id: "p_4" }, kind: "FOLLOW_UP", channel: "EMAIL", subject: "The compensation plan and the relocation policy you asked for", reason: "Send the compensation plan and the relocation policy he asked for (due today)", generatedAt: ago(0.05),
           body: "Hello Maximilian,\n\nAs promised, here is the compensation plan for the role, with the relocation policy beside it. Would Thursday or Friday suit you for twenty minutes to go through both?\n\nIf anything in either is unclear, tell me and I will ask the company before we speak.\n\nSam" }),
-        storedDraft("od_3", "person_l_2", { opportunity: { id: "op_2" }, kind: "FOLLOW_UP", channel: "LINKEDIN", reason: "Reply: they were last in touch", generatedAt: ago(0.5),
+        storedDraft("od_5", "person_c_20", { opportunity: { id: "op_2" }, kind: "INTRODUCTION", presentationId: "pr_2", isAutomatic: true, channel: "LINKEDIN", generatedAt: ago(0.3),
+          body: "Hello Maya, a company I work with has seen your profile and its Chief Revenue Officer would like to meet you about a senior enterprise sales role. Would you be open to a short call this week so I can tell you more?" }),
+        storedDraft("od_3", "person_l_2", { opportunity: { id: "op_2" }, kind: "FOLLOW_UP", isAutomatic: true, channel: "LINKEDIN", reason: "Reply: they were last in touch", generatedAt: ago(0.5),
           body: "Hello Wilhelmina, thank you for the reply. I can send a one-page note on how I work and what I charge today. Would a short call on Thursday suit you after you have read it?" }),
         storedDraft("od_4", "person_c_2", { jobCandidate: { id: "p_elsewhere" }, kind: "FOLLOW_UP", channel: "EMAIL", subject: "Another role", reason: "No contact for 6 days", generatedAt: ago(1), body: "Hi Tom, a note about the other role we spoke about." }),
       ] : []),
       storedDraft("od_1", "person_c_3", { jobCandidate: { id: "p_3" }, channel: "EMAIL", subject: "A role at Harbour & Vale", body: "Hi Alexandra, a short note about a role I think fits.", generatedAt: ago(6) }),
     ],
+    // People shown to a client, and what the client said, newest answer first. Two want an introduction: someone on the job, shown for a lead
+    // being worked, and someone in the Rolodex on no job, shown to a buyer with very long names. One was turned down.
+    presentations: withPeople ? [
+      { id: "pr_1", candidateId: "c_3", shownToId: "person_l_6", opportunityId: "op_7", hasJob: false, response: "WANTS_INTRO", respondedAt: ago(0.1) },
+      { id: "pr_2", candidateId: "c_20", shownToId: "person_l_2", opportunityId: "op_2", hasJob: false, response: "WANTS_INTRO", respondedAt: ago(0.4) },
+      { id: "pr_3", candidateId: "c_1", shownToId: "person_l_6", opportunityId: "op_7", hasJob: false, response: "NOT_INTERESTED", respondedAt: ago(0.1) },
+    ] : [],
     draftsDown: false, // true fails the read of the follow-ups waiting, as when Kith ATS cannot answer it: To contact must still list its people
     storage: "", // where a file's bytes go: tools/check.mjs points it at the pretend Kith ATS, which keeps what it is sent
     jobDocuments: withPeople ? [{ id: "jd_1", filename: "Senior AE job spec.pdf", kind: "SPEC", sizeBytes: 182044, summary: "The role, the team and the buyer it sells to.", isProcessing: false, uploadedAt: ago(41), downloadUrl: "https://storage.example/jd_1?signed=1" }] : [],
@@ -245,6 +260,25 @@ export function pretendWorkspace({ withPeople = false } = {}) {
   /** A candidate with the person they are and their last contact. Every pretend candidate has a person, `person_<their id>`; one of them is a client's contact too. */
   const withContact = c => ({ ...c, person: { id: `person_${c.id}`, isClientContact: c.id === "c_20", company: c.id === "c_20" ? { relationship: "CLIENT" } : null }, lastContact: lastContactOf(`person_${c.id}`, c) });
   const leadOf = id => world.leads.find(one => one.id === id);
+  /**
+   * A presentation as To contact reads it. It is waiting on an introduction, as Kith ATS works it out, while the buyer's answer is
+   * `WANTS_INTRO` and nothing the workspace sent or made with the person shown is dated after that answer.
+   */
+  const presentationRow = shown => {
+    const c = person(shown.candidateId), personId = `person_${c.id}`, on = leadOf(shown.opportunityId);
+    const since = [
+      ...world.touches.filter(touch => touch.person.id === personId && touch.direction === "OUTGOING").map(touch => touch.occurredAt),
+      ...world.people.filter(p => p.candidate === c).flatMap(p => p.contactChannels).map(mark => mark.lastContactedAt),
+    ].some(at => at > shown.respondedAt);
+    return {
+      id: shown.id, response: shown.response, respondedAt: shown.respondedAt, isAwaitingIntroduction: shown.response === "WANTS_INTRO" && !since,
+      person: { id: personId, name: c.name, title: c.currentTitle, linkedinUrl: c.linkedinUrl, emails: c.email ? [{ email: c.email }] : [], phones: c.phone ? [c.phone] : [], lastContact: lastContactOf(personId, c) },
+      candidate: { ...c, employments: list(c.roles.filter(role => role.isCurrent)) },
+      shownTo: { name: world.leadPeople.find(who => who.id === shown.shownToId).name },
+      opportunity: on ? { id: on.id, name: on.name, company: on.company } : null,
+      job: shown.hasJob ? { id: job.id, title: job.title, companyName: job.companyName } : null,
+    };
+  };
   const leadRow = one => ({ ...one, contacts: list(one.contacts.map(part => ({ role: part.role, person: { ...world.leadPeople.find(who => who.id === part.personId), lastContact: lastContactOf(part.personId) } }))) });
   /** What a change answers: the place's new version and standing, as the app asks for it. */
   const changed = p => { p.version = `v${Number(p.version.slice(1)) + 1}`; return { id: p.id, stage: p.stage, version: p.version, decision: p.decision, decisionReason: p.decisionReason }; };
@@ -353,10 +387,13 @@ export function pretendWorkspace({ withPeople = false } = {}) {
         && (!filter.lastContactBefore || (!!last && last.occurredAt < filter.lastContactBefore))
         && (!filter.nextActionDueBefore || (!!p.nextActionDueAt && p.nextActionDueAt < filter.nextActionDueBefore));
     }).map(p => ({ ...p, job: { id: job.id, title: job.title, client: job.client }, candidate: { ...withContact(p.candidate), employments: list(p.candidate.roles.filter(role => role.isCurrent)) } }))) }),
-    // The follow-ups still waiting, newest first. The request's filter is written into it (`statuses: [DRAFT], kinds: [FOLLOW_UP]`), so it is applied here by name.
+    // Who a client has asked to meet and nobody has contacted since, newest answer first. The request's filter is written into it
+    // (`isAwaitingIntroduction: true`), so it is applied here by name.
+    IntroductionsWanted: ({ first }) => ({ presentations: list(world.presentations.map(presentationRow).filter(shown => shown.isAwaitingIntroduction).slice(0, first)) }),
+    // The follow-ups and introductions still waiting, newest first. The request's filter is written into it (`statuses: [DRAFT], kinds: [FOLLOW_UP, INTRODUCTION]`), so it is applied here by name.
     FollowUpDrafts: ({ first }) => {
       if (world.draftsDown) throw Object.assign(new Error("The drafts could not be read. Try again."), { code: "INTERNAL_SERVER_ERROR" });
-      return { outreachDrafts: list(world.drafts.filter(draft => draft.kind === "FOLLOW_UP" && draft.status === "DRAFT").slice(0, first)) };
+      return { outreachDrafts: list(world.drafts.filter(draft => ["FOLLOW_UP", "INTRODUCTION"].includes(draft.kind) && draft.status === "DRAFT").slice(0, first)) };
     },
     // Placements (src/pages/placements/)
     Placements: ({ filter }) => ({ jobCandidates: list(world.people.filter(p => filter.stages.includes(p.stage) && (!filter.jobIds || filter.jobIds.includes(job.id))).map(p => ({ ...p, job: { id: job.id, title: job.title, companyName: job.client?.name ?? null } }))), users: list(TEAM) }),
@@ -467,13 +504,13 @@ export function pretendWorkspace({ withPeople = false } = {}) {
     PauseShare: input => ({ pauseProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "PAUSED" }) } }),
     ResumeShare: input => ({ resumeProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "ACTIVE" }) } }),
     ArchiveShare: input => ({ archiveProfileShare: { profileShare: Object.assign(world.jobShares.find(s => s.id === input.profileShareId) ?? {}, { status: "ARCHIVED" }) } }),
-    // A stored draft's status. As Kith ATS does: only a follow-up that was sent or dismissed goes back to waiting, and never while another one waits for the same person and context.
+    // A stored draft's status. As Kith ATS does: only a follow-up or an introduction that was sent or dismissed goes back to waiting, and never while another one waits for the same person and context.
     ReviewDraft: input => {
       const draft = world.drafts.find(d => d.id === input.outreachDraftId);
       if (!draft) throw Object.assign(new Error("No such draft."), { code: "NOT_FOUND" });
       if (input.status === "DRAFT") {
-        if (draft.kind !== "FOLLOW_UP" || !["SENT", "DISMISSED"].includes(draft.status)) throw Object.assign(new Error("Only a follow-up that was sent or dismissed can be put back."), { code: "INVALID_INPUT" });
-        if (world.drafts.some(other => other !== draft && other.kind === "FOLLOW_UP" && other.status === "DRAFT" && sameContext(other, draft))) throw Object.assign(new Error("Another follow-up is already waiting."), { code: "OUTREACH_DRAFT_ALREADY_WAITING" });
+        if (!["FOLLOW_UP", "INTRODUCTION"].includes(draft.kind) || !["SENT", "DISMISSED"].includes(draft.status)) throw Object.assign(new Error("Only a follow-up or an introduction that was sent or dismissed can be put back."), { code: "INVALID_INPUT" });
+        if (world.drafts.some(other => other !== draft && other.status === "DRAFT" && sameContext(other, draft))) throw Object.assign(new Error("Another follow-up is already waiting."), { code: "OUTREACH_DRAFT_ALREADY_WAITING" });
       }
       Object.assign(draft, { status: input.status, approvedAt: input.status === "APPROVED" ? draft.approvedAt ?? ago(0) : draft.approvedAt, sentAt: input.status === "SENT" ? draft.sentAt ?? ago(0) : input.status === "DRAFT" ? null : draft.sentAt });
       return { reviewOutreachDraft: { outreachDraft: draft } };
@@ -498,6 +535,26 @@ export function pretendWorkspace({ withPeople = false } = {}) {
       for (const waiting of world.drafts) if (waiting.kind === "FOLLOW_UP" && waiting.status === "DRAFT" && sameContext(waiting, draft)) waiting.status = "DISMISSED";
       world.drafts.unshift(draft);
       return { draftFollowUp: { draft } };
+    },
+    // Your message to someone a client has asked to meet, drafted and kept. Fixed words that say what they are: no model is asked. As Kith ATS
+    // does, it takes a presentation whose answer is `WANTS_INTRO`, refuses someone a do-not-message rule covers, stores the draft as an
+    // introduction to the person shown about the presentation's opportunity (never a place on a job), and lets one wait at a time.
+    DraftIntroduction: input => {
+      const refuse = (code, message) => Object.assign(new Error(message), { code });
+      const found = world.presentations.find(one => one.id === input.presentationId);
+      if (!found) throw refuse("NOT_FOUND", "No such presentation.");
+      const shown = presentationRow(found);
+      if (shown.response !== "WANTS_INTRO") throw refuse("INVALID_INPUT", "The buyer has not asked for an introduction.");
+      const covered = [shown.person.id, shown.candidate.currentEmployer?.id].filter(Boolean);
+      if (world.restrictions.some(rule => covered.includes(rule.person?.id) || covered.includes(rule.company?.id))) throw refuse("RESTRICTION_IN_FORCE", "A do-not-message rule in force covers this person. Nothing was drafted.");
+      const draft = storedDraft(`od_${world.drafts.length + 1}`, shown.person.id, {
+        kind: "INTRODUCTION", channel: input.channel, presentationId: found.id, opportunity: shown.opportunity ? { id: shown.opportunity.id } : null,
+        subject: input.channel === "EMAIL" ? "A pretend introduction" : null,
+        body: `Hi ${shown.person.name.split(" ")[0]}, this is a pretend introduction. The pretend Kith ATS wrote it for the check, with no model: a real one says who would like to meet you and about which role, and asks for a time to talk.`,
+      });
+      for (const waiting of world.drafts) if (waiting.status === "DRAFT" && sameContext(waiting, draft)) waiting.status = "DISMISSED";
+      world.drafts.unshift(draft);
+      return { draftIntroduction: { draft } };
     },
     ReadRoleFile: () => ({ parseBriefUpload: { brief: { ...pitchRole, title: "Head of Revenue Operations (from a file)" } } }),
     SavePlacement: ({ jobCandidateId, expectedVersion, ownerId, ...terms }) => {

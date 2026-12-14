@@ -45,7 +45,9 @@ contact with them.
 **To contact** is who to write to or call today, and why: they wrote last, a
 step you planned is due, or it has been three days. One press logs what you
 did. "Draft a follow-up" asks Kith to write the next message to someone, for
-you to copy and send yourself. Nothing is sent from the app.
+you to copy and send yourself. Someone a client has asked to meet goes to the
+top, with "Draft an introduction", and so do the people at a client that has
+just opened the people you sent. Nothing is sent from the app.
 
 The first thing you see after signing in is a call-out headed "Don't request
 it. Build it." It is the answer to "what do I do
