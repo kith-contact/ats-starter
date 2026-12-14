@@ -9,7 +9,10 @@
 //
 // "Draft a follow-up" asks Kith ATS to write the next message to someone and
 // keep it; the card shows the draft waiting for its person, about the job or
-// lead it drafts for, over a Copy. Logging a message on the draft's own
+// lead it drafts for, over a Copy. For someone a client has asked to meet the
+// button is "Draft an introduction" and the draft is that. A draft Kith ATS's
+// agent wrote by itself, which it does only in a workspace that switched that
+// on in Kith ATS, is titled "Draft by your agent". Logging a message on the draft's own
 // channel ("LinkedIn sent" with a LinkedIn draft) marks it sent, and the Undo
 // puts it back. "Copy draft prompt" is for Claude or ChatGPT. This app writes
 // no message itself, and nothing here sends one.
@@ -159,8 +162,9 @@ function People({ list }: { list: List }) {
             lastContact={row.last && !said ? <>{lastContactLine(row.last)}, <When value={row.last.occurredAt} size="sm" tone="muted" /></> : undefined}
             channels={channelsOf(row)}
             // The follow-up waiting for them, whole over its Copy. An email's subject sits with its email version.
+            // One the agent wrote by itself says so: nobody on this page asked for it.
             draft={draft ? {
-              title: "Draft",
+              title: draft.isAutomatic ? "Draft by your agent" : "Draft",
               when: <When value={draft.generatedAt} size="xs" tone="muted" />,
               message: draft.body,
               ...(draft.channel === "EMAIL" && draft.subject ? { subject: draft.subject } : {}),
@@ -168,29 +172,30 @@ function People({ list }: { list: List }) {
             // The row saying what they are on is named for what it is: a candidate's job, or the lead a client's contact is on.
             labels={{ about: list === "clients" ? "Lead" : "Job" }}
             actions={<>
-              <Button size="sm" variant="quiet" onClick={() => setPlanning(row)}><CalendarClock />Set next step</Button>
+              {/* Someone a client asked to meet whose card is not about a place on a job has nothing to plan a step on. */}
+              {row.saveStep ? <Button size="sm" variant="quiet" onClick={() => setPlanning(row)}><CalendarClock />Set next step</Button> : null}
               {row.draftFor ? (
-                <Button size="sm" variant="quiet" disabled={isDrafting} aria-busy={isDrafting} onClick={() => void draftFor(row)}><PenLine />{isDrafting ? "Drafting…" : "Draft a follow-up"}</Button>
+                <Button size="sm" variant="quiet" disabled={isDrafting} aria-busy={isDrafting} onClick={() => void draftFor(row)}><PenLine />{isDrafting ? "Drafting…" : row.draftFor.presentationId ? "Draft an introduction" : "Draft a follow-up"}</Button>
               ) : null}
               {draft ? <Button size="sm" variant="quiet" disabled={isDrafting} onClick={() => void settle(row, draft, "DISMISSED")}><X />Dismiss draft</Button> : null}
               <CopyButton size="sm" variant="quiet" text={draftPrompt(row, list)} label="Copy draft prompt" copiedLabel="Copied" resetAfter={4000} />
             </>}
             log={<QuickLog onLog={channel => logNow(row, channel)} onReply={() => setReplying(row)} />}
             notice={logged ? <><Text as="span" size="sm">{logged.text}</Text><RecordActivityUndo subject={logged.text} onUndo={logged.undo} /></> : undefined}
-            onOpen={() => ("leadId" in row.opens ? navigate(`/leads?lead=${row.opens.leadId}`) : setOpen(row))}
+            onOpen={row.opens ? () => (row.opens && "leadId" in row.opens ? navigate(`/leads?lead=${row.opens.leadId}`) : setOpen(row)) : undefined}
           />
         );
       })}
       {Object.keys(done).length ? <div><Button variant="outline" size="sm" onClick={() => void refresh()}>Clear the ones I have done</Button></div> : null}
       {planning ? (
         <NextStepDialog step={planning.step?.text ?? null} day={planning.step?.day ?? null} description="A step due on a later day takes them off this list until then."
-          onSave={async (text, day) => { await planning.saveStep(text, day); await refresh(); }} onClose={() => setPlanning(null)} />
+          onSave={async (text, day) => { await planning.saveStep?.(text, day); await refresh(); }} onClose={() => setPlanning(null)} />
       ) : null}
       {replying ? (
         <LogDialog personId={replying.id} title={`Log a reply from ${replying.name}`} channel="LINKEDIN" direction="INCOMING"
           log={said => log(replying, said, `Logged: ${CHANNELS[said.channel].toLowerCase()} ${said.direction === "INCOMING" ? "from" : "to"} ${replying.name}`)} onLogged={() => undefined} onClose={() => setReplying(null)} />
       ) : null}
-      {open && "candidate" in open.opens ? <PersonDialog candidate={open.opens.candidate} job={open.opens.job} onChanged={() => undefined} onClose={() => setOpen(null)} /> : null}
+      {open?.opens && "candidate" in open.opens ? <PersonDialog candidate={open.opens.candidate} job={open.opens.job} onChanged={() => undefined} onClose={() => setOpen(null)} /> : null}
     </Stack>
   );
 }

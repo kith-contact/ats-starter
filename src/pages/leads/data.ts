@@ -38,6 +38,8 @@ export interface LeadContact {
 interface LeadRow {
   id: string; name: string; stage: DealStage; lostReason: string | null; nextStep: string | null; nextStepDate: string | null; summary: string | null; createdAt: string;
   company: { id: string; name: string };
+  /** When someone at the client last opened the people Kith Sourcing sent for one of its jobs. Null when nobody has. To contact reads it. */
+  linkLastOpenedAt: string | null;
   contacts: { edges: { node: { role: string; person: LeadContact } }[] };
 }
 export interface Lead extends Omit<LeadRow, "contacts"> {
@@ -84,7 +86,7 @@ export function nextStep(lead: Lead): Step {
 export const byUrgency = (leads: Lead[]) => [...leads].sort((a, b) => RANK[nextStep(a).urgency] - RANK[nextStep(b).urgency] || order(b.stage) - order(a.stage));
 
 // ─── READS ──────────────────────────────────────────────────────────────────
-const LEAD = `id name stage lostReason nextStep nextStepDate summary createdAt company { id name }
+const LEAD = `id name stage lostReason nextStep nextStepDate summary createdAt linkLastOpenedAt company { id name }
   contacts(first: 10) { edges { node { role person { id name title linkedinUrl emails { email } phones ${LAST_CONTACT} } } } }`;
 const OPEN_LEADS = `query Leads($stages: [OpportunityStage!]!, $after: String) {
   opportunities(filter: { stages: $stages }, first: 50, after: $after) { edges { node { ${LEAD} } } pageInfo { hasNextPage endCursor } }

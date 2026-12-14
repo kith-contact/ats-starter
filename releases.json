@@ -2,6 +2,18 @@
   "about": "Every release of the Kith ATS starter, newest first. An app made from the starter reads this file from the starter's main branch to say when a newer release is out, and shows each one's title and changes. Plain words: a recruiter reads them. See AGENTS.md, 'Starter updates'.",
   "releases": [
     {
+      "version": "1.5.0",
+      "date": "2026-12-14",
+      "title": "Introductions and opened links on To contact",
+      "changes": [
+        "When a client says they want to meet someone you showed them, that person goes to the top of To contact's Candidates with who asked: \"Dana at Northwind wants an introduction\". They stay there until you contact them.",
+        "Their card has \"Draft an introduction\", which asks Kith to write your message telling them a client would like to meet. Someone who is on none of your jobs still gets a card.",
+        "When a client opens the people Kith Sourcing sent them, the people on that lead go to the top of Clients for two days, or until you are in touch: \"Northwind opened the people you sent, 3 hours ago\".",
+        "If your workspace has Kith's agent drafting by itself, a draft it wrote is titled \"Draft by your agent\". One you asked for is still titled \"Draft\".",
+        "Nothing is sent from the app: you copy the message and send it yourself."
+      ]
+    },
+    {
       "version": "1.4.1",
       "date": "2026-12-13",
       "title": "An email draft shows once",
